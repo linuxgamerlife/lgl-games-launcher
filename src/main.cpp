@@ -8,7 +8,20 @@
 
 #include <memory>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 int main(int argc, char* argv[]) {
+#ifdef __GLIBC__
+  // Cover art is decoded into buffers of several hundred KB. By default glibc
+  // keeps raising its mmap threshold, so those buffers end up in the main heap
+  // and freed memory is not returned to the OS, leaving the process hundreds of
+  // MB larger than its live data. Pin the thresholds so a freed cover is
+  // unmapped immediately.
+  mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+  mallopt(M_TRIM_THRESHOLD, 128 * 1024);
+#endif
   adw_init();
   Glib::set_application_name("LGL Games Launcher");
   if (GdkDisplay* display = gdk_display_get_default()) {

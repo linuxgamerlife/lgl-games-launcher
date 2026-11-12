@@ -43,7 +43,7 @@ is Epic, which you enable explicitly. No telemetry and no background recording.
 - Mouse Back/Forward and `Alt+Left`/`Alt+Right` history navigation.
 - No account requirement for Steam/Faugus browsing, no telemetry and no background recording.
 
-The current package release is **0.3.1-2**.
+The current package release is **0.3.2-1**.
 
 ---
 
@@ -57,7 +57,7 @@ sudo dnf install lgl-games-launcher
 ```
 
 Launch **LGL Games Launcher** from the application menu. The current package release is
-**0.3.1-2**.
+**0.3.2-1**.
 
 ---
 
@@ -70,7 +70,7 @@ Launch **LGL Games Launcher** from the application menu. The current package rel
 | **Store discovery** | Finds games installed by Ubisoft Connect, EA App and Epic Games inside each Faugus prefix, wherever the store placed them (Ubisoft `uplay_install.state`, Epic manifests, EA install directories and registry); store games launch directly through Faugus's Proton runner |
 | **Epic library** | Optional Epic sign-in through Epic's own login page; lists owned games, installed or not, with Epic catalog cover art; the last library is cached locally so it appears immediately while it refreshes; installed games show Play and uninstalled games show Install, both through the Epic client, with a Store Page fallback; session token in the Secret Service |
 | **Ubisoft library** | Optional Ubisoft Connect sign-in through Ubisoft's own login page; lists owned games, installed or not, with Ubisoft cover art; playtime and achievement progress (unlocked / total) from Ubisoft Connect's local cache; cached library; installed games launch through `uplay://launch/<id>/0`; session in the Secret Service |
-| **Library** | Responsive cover grid, title/recent/playtime sorting, search, source filter (All/Steam/Faugus/Epic/EA/Ubisoft) and installed-only filter |
+| **Library** | Responsive cover grid, title/recent/playtime sorting, search, source filter (All/Steam/Faugus/Epic/EA/Ubisoft), installed-only filter and memory-friendly artwork scaling |
 | **Organisation** | Favourites, hidden games with Show hidden, tags, Backlog/Playing/Completed/Abandoned |
 | **Home** | Clears search, Favourites, Installed only and Show hidden in one click (`Ctrl+H`) |
 | **Details** | Hero artwork, portrait cover, install state, Play/Install in Steam, open the store or Faugus, Manage in Steam, copy title, copy app ID, ProtonDB (Steam) and PCGamingWiki links |

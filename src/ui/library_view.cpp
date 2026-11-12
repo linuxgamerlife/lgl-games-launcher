@@ -1,6 +1,8 @@
 #include "ui/library_view.h"
 
 #include "core/format.h"
+#include "ui/cover_cache.h"
+#include "ui/picture_util.h"
 
 #include <gtkmm/image.h>
 #include <gtkmm/listitem.h>
@@ -47,6 +49,12 @@ public:
     m_favorite.set_halign(Gtk::Align::CENTER);
     m_favorite.add_css_class("small");
     append(m_favorite);
+
+    // GTK creates a card for every entry, including those scrolled far out of
+    // view. Decoding a cover for all of them would keep hundreds of textures
+    // alive, so only a mapped card holds its artwork.
+    signal_map().connect([this] { load_art(); });
+    signal_unmap().connect([this] { clear_art(); });
   }
 
   void set_game(const Game& game, int cover_size) {
@@ -55,16 +63,17 @@ public:
     m_picture.set_size_request(cover_size, height);
     m_picture.set_content_fit(game.kind == GameKind::Faugus ? Gtk::ContentFit::CONTAIN
                                                            : Gtk::ContentFit::COVER);
-    const bool has_cover =
-        !game.cover_path.empty() && std::filesystem::is_regular_file(game.cover_path);
-    if (has_cover) {
-      try {
-        m_picture.set_filename(game.cover_path);
-      } catch (const Glib::Error&) {
-        m_picture.set_resource("/com/linuxgamerlife/gameslauncher/icons/no-art.png");
-      }
+    if (!game.cover_path.empty() && std::filesystem::is_regular_file(game.cover_path)) {
+      m_cover_path = game.cover_path;
+      m_cover_width = cover_size * 2;
+      m_cover_height = height * 2;
     } else {
-      m_picture.set_resource("/com/linuxgamerlife/gameslauncher/icons/no-art.png");
+      m_cover_path.clear();
+    }
+    if (get_mapped()) {
+      load_art();
+    } else {
+      clear_art();
     }
     m_title.set_text(game.title);
     std::string meta = game.source;
@@ -79,7 +88,39 @@ public:
     set_size_request(cover_size + 12, -1);
   }
 
+  // Drops the decoded texture so a pooled or off-screen card does not keep
+  // artwork alive.
+  void clear_art() {
+    set_resource_picture(m_picture, "/com/linuxgamerlife/gameslauncher/icons/no-art.png");
+  }
+
 private:
+  void load_art() {
+    if (m_cover_path.empty()) {
+      clear_art();
+      return;
+    }
+    // A thumbnail is a few KB, so the common path decodes in about a
+    // millisecond instead of decoding the full cover on every scroll.
+    const std::string thumbnail =
+        cover_thumbnail(m_cover_path, m_cover_width, m_cover_height);
+    if (!thumbnail.empty()) {
+      if (auto texture = cover_texture(thumbnail)) {
+        m_picture.set_paintable(texture);
+        return;
+      }
+    }
+    try {
+      set_picture_scaled(m_picture, m_cover_path, m_cover_width, m_cover_height);
+    } catch (const Glib::Error&) {
+      clear_art();
+    }
+  }
+
+  std::string m_cover_path;
+  int m_cover_width = 0;
+  int m_cover_height = 0;
+
   Gtk::Box m_cover_frame;
   Gtk::Picture m_picture;
   Gtk::Label m_title;
@@ -95,15 +136,29 @@ LibraryView::LibraryView()
   set_hexpand(true);
   set_vexpand(true);
 
-  m_filter_bar.set_orientation(Gtk::Orientation::HORIZONTAL);
-  m_filter_bar.set_spacing(8);
+  m_filter_bar.set_orientation(Gtk::Orientation::VERTICAL);
+  m_filter_bar.set_spacing(6);
   m_filter_bar.add_css_class("filter-bar");
 
+  m_filter_row.set_orientation(Gtk::Orientation::HORIZONTAL);
+  m_filter_row.set_spacing(8);
   m_search.set_placeholder_text("Search games…");
   m_search.set_hexpand(true);
   m_search.add_css_class("search-entry");
   m_search.signal_search_changed().connect([this] { apply(); });
-  m_filter_bar.append(m_search);
+  m_filter_row.append(m_search);
+  m_filter_bar.append(m_filter_row);
+
+  // A FlowBox wraps the controls instead of forcing the window to stay as wide
+  // as every filter combined, so the window can be tiled to any width.
+  m_filter_controls.set_selection_mode(Gtk::SelectionMode::NONE);
+  m_filter_controls.set_homogeneous(false);
+  m_filter_controls.set_column_spacing(8);
+  m_filter_controls.set_row_spacing(6);
+  m_filter_controls.set_min_children_per_line(1);
+  m_filter_controls.set_max_children_per_line(12);
+  m_filter_controls.set_valign(Gtk::Align::CENTER);
+  m_filter_bar.append(m_filter_controls);
 
   m_favorites.set_label("Favourites");
   m_favorites.add_css_class("gl-small");
@@ -111,7 +166,7 @@ LibraryView::LibraryView()
     m_favorites_only = m_favorites.get_active();
     apply();
   });
-  m_filter_bar.append(m_favorites);
+  m_filter_controls.append(m_favorites);
 
   m_show_hidden_button.set_label("Show hidden");
   m_show_hidden_button.add_css_class("small");
@@ -120,7 +175,7 @@ LibraryView::LibraryView()
     m_show_hidden_changed.emit(m_show_hidden);
     apply();
   });
-  m_filter_bar.append(m_show_hidden_button);
+  m_filter_controls.append(m_show_hidden_button);
 
   m_installed_only_button.set_label("Installed only");
   m_installed_only_button.add_css_class("small");
@@ -129,7 +184,7 @@ LibraryView::LibraryView()
     m_installed_only_changed.emit(m_installed_only);
     apply();
   });
-  m_filter_bar.append(m_installed_only_button);
+  m_filter_controls.append(m_installed_only_button);
 
   m_source_model = Gtk::StringList::create(
       {"All sources", "Steam", "Faugus", "Epic", "EA", "Ubisoft"});
@@ -159,7 +214,7 @@ LibraryView::LibraryView()
     }
     apply();
   });
-  m_filter_bar.append(m_source_dropdown);
+  m_filter_controls.append(m_source_dropdown);
 
   m_sort_model = Gtk::StringList::create({"Title", "Recently played", "Playtime"});
   m_sort_dropdown.set_model(m_sort_model);
@@ -171,7 +226,7 @@ LibraryView::LibraryView()
     m_sort_changed.emit(m_sort);
     apply();
   });
-  m_filter_bar.append(m_sort_dropdown);
+  m_filter_controls.append(m_sort_dropdown);
   append(m_filter_bar);
 
   m_grid.set_min_columns(2);
@@ -196,6 +251,11 @@ LibraryView::LibraryView()
       return;
     }
     card->set_game(found->second, m_cover_size);
+  });
+  factory->signal_unbind().connect([](const Glib::RefPtr<Gtk::ListItem>& item) {
+    if (auto* card = dynamic_cast<GameCard*>(item->get_child())) {
+      card->clear_art();
+    }
   });
   m_grid.set_factory(factory);
   m_grid.signal_activate().connect([this](guint position) {
@@ -298,7 +358,16 @@ void LibraryView::show_all() {
 
 void LibraryView::set_cover_size(int pixels) {
   m_cover_size = std::clamp(pixels, 96, 260);
-  rebuild_model();
+  reload_cards();
+}
+
+// Removes every item before repopulating so GTK unbinds the old cards. Setting
+// the same model again would leave the existing textures in place.
+void LibraryView::reload_cards() {
+  if (m_model != nullptr) {
+    m_model->splice(0, m_model->get_n_items(), {});
+  }
+  apply();
 }
 
 void LibraryView::refresh() { apply(); }
@@ -343,14 +412,6 @@ void LibraryView::apply() {
   } else {
     m_stack.set_visible_child(m_scroller);
   }
-}
-
-void LibraryView::rebuild_model() {
-  if (m_model == nullptr) {
-    return;
-  }
-  m_selection->set_model(nullptr);
-  m_selection->set_model(m_model);
 }
 
 } // namespace gameslauncher

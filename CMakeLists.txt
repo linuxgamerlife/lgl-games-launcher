@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(lgl-games-launcher VERSION 0.3.1 LANGUAGES C CXX)
+project(lgl-games-launcher VERSION 0.3.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -75,6 +75,7 @@ add_executable(lgl-games-launcher
   src/main.cpp
   src/ui/themewatcher.cpp
   src/ui/window.cpp
+  src/ui/cover_cache.cpp
   src/ui/library_view.cpp
   src/ui/details_view.cpp
   src/ui/epic_login.cpp

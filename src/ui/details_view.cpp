@@ -1,6 +1,7 @@
 #include "ui/details_view.h"
 
 #include "core/format.h"
+#include "ui/picture_util.h"
 
 #include <giomm/appinfo.h>
 #include <glib.h>
@@ -461,21 +462,21 @@ void DetailsView::update_artwork(const Game& game) {
   }
   if (!hero.empty() && std::filesystem::is_regular_file(hero)) {
     try {
-      m_hero_picture.set_filename(hero);
+      set_picture_scaled(m_hero_picture, hero, 1920, 1080);
     } catch (const Glib::Error&) {
-      m_hero_picture.set_resource("/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
+      set_resource_picture(m_hero_picture, "/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
     }
   } else {
-    m_hero_picture.set_resource("/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
+    set_resource_picture(m_hero_picture, "/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
   }
   if (!cover.empty() && std::filesystem::is_regular_file(cover)) {
     try {
-      m_cover.set_filename(cover);
+      set_picture_scaled(m_cover, cover, 560, 840);
     } catch (const Glib::Error&) {
-      m_cover.set_resource("/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
+      set_resource_picture(m_cover, "/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
     }
   } else {
-    m_cover.set_resource("/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
+    set_resource_picture(m_cover, "/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png");
   }
 }
 

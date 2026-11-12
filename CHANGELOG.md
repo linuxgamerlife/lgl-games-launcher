@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.3.2] — 2026-11-12
+
+### Fixed
+
+- Memory use: cover art is decoded at the size it is drawn at instead of full resolution,
+  and only while a card is on screen. The "no art" placeholder is decoded once and shared
+  instead of once per card.
+- Scrolling is responsive again: covers are read from a small thumbnail cache generated in
+  the background, and decoded textures are kept in a bounded in-memory cache.
+- glibc allocator thresholds are pinned at startup so freed artwork is returned to the OS
+  instead of growing the process heap.
+- The library filter bar wraps instead of forcing a minimum window width, so the window can
+  be tiled to any size again.
+- Epic and Ubisoft sessions are loaded after the window is shown, so a slow Secret Service
+  lookup no longer delays startup.
+
 ## [0.3.1] — 2026-11-09
 
 ### Changed

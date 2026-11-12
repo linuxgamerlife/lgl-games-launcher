@@ -5,6 +5,7 @@
 #include <gtkmm/box.h>
 #include <gtkmm/checkbutton.h>
 #include <gtkmm/dropdown.h>
+#include <gtkmm/flowbox.h>
 #include <gtkmm/gridview.h>
 #include <gtkmm/label.h>
 #include <gtkmm/scrolledwindow.h>
@@ -42,7 +43,7 @@ public:
 
 private:
   void apply();
-  void rebuild_model();
+  void reload_cards();
 
   std::vector<Game> m_games;
   std::map<std::string, Game> m_by_id;
@@ -54,6 +55,8 @@ private:
   int m_cover_size = 160;
 
   Gtk::Box m_filter_bar;
+  Gtk::Box m_filter_row;
+  Gtk::FlowBox m_filter_controls;
   Gtk::SearchEntry m_search;
   Gtk::ToggleButton m_favorites;
   Gtk::CheckButton m_show_hidden_button;

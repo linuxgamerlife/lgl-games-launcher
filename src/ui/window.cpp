@@ -1,5 +1,6 @@
 #include "ui/window.h"
 
+#include "ui/cover_cache.h"
 #include "ui/epic_login.h"
 #include "ui/ubisoft_login.h"
 
@@ -238,18 +239,12 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
 
   start_metadata_workers();
   start_epic_worker();
-  m_epic_session = EpicClient::load_session();
-  if (m_epic_session.has_value()) {
-    m_epic_games = EpicClient::load_games_cache();
-    request_epic_library();
-  }
   start_ubisoft_worker();
-  m_ubisoft_session = UbisoftClient::load_session();
-  if (m_ubisoft_session.has_value()) {
-    m_ubisoft_games = UbisoftClient::load_games_cache();
-    request_ubisoft_library();
-  }
+  // Session lookups reach the Secret Service synchronously, which can take
+  // seconds when the keyring has to be unlocked. They run after the first idle
+  // so the window is already on screen instead of delaying startup.
   m_scan_idle = Glib::signal_idle().connect([this] {
+    load_store_sessions();
     scan_and_load();
     return false;
   });
@@ -417,6 +412,51 @@ void Window::apply_title_bar(bool system, bool runtime) {
   }
 }
 
+// Builds the small cover thumbnails in the background so the first scroll does
+// not decode full-size artwork on the UI thread.
+void Window::warm_cover_cache() {
+  std::vector<std::string> paths;
+  paths.reserve(m_games.size());
+  for (const Game& game : m_games) {
+    if (!game.cover_path.empty()) {
+      paths.push_back(game.cover_path);
+    }
+  }
+  m_thumb_thread.request_stop();
+  if (paths.empty()) {
+    return;
+  }
+  const int width = m_settings.cover_size() * 2;
+  const int height = m_settings.cover_size() * 3;
+  m_thumb_thread = std::jthread(
+      [paths = std::move(paths), width, height](std::stop_token stop) {
+        for (const std::string& path : paths) {
+          if (stop.stop_requested()) {
+            return;
+          }
+          cover_thumbnail(path, width, height);
+        }
+      });
+}
+
+// Reads the cached store sessions and libraries. The Secret Service lookup is
+// synchronous, so this runs from the first idle callback after the window is
+// on screen rather than during construction.
+void Window::load_store_sessions() {
+  m_epic_session = EpicClient::load_session();
+  if (m_epic_session.has_value()) {
+    m_epic_games = EpicClient::load_games_cache();
+    request_epic_library();
+  }
+  update_epic_status();
+  m_ubisoft_session = UbisoftClient::load_session();
+  if (m_ubisoft_session.has_value()) {
+    m_ubisoft_games = UbisoftClient::load_games_cache();
+    request_ubisoft_library();
+  }
+  update_ubisoft_status();
+}
+
 void Window::scan_and_load() {
   m_scan = SteamScanner::scan();
   m_faugus_scan = FaugusScanner::scan();
@@ -424,6 +464,7 @@ void Window::scan_and_load() {
   m_games = load_games(m_scan, m_faugus_scan, m_store_scan, m_flags);
   apply_cached_covers();
   m_library.set_games(m_games);
+  warm_cover_cache();
   std::vector<std::string> warnings = m_scan.warnings;
   warnings.insert(warnings.end(), m_faugus_scan.warnings.begin(),
                   m_faugus_scan.warnings.end());

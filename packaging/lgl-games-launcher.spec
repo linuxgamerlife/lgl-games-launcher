@@ -1,6 +1,6 @@
 Name:           lgl-games-launcher
-Version:        0.3.1
-Release:        2%{?dist}
+Version:        0.3.2
+Release:        1%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
 License:        GPL-3.0-or-later
@@ -62,6 +62,12 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Thu Nov 12 2026 LinuxGamerLife - 0.3.2-1
+- Decode cover art at display size with a background thumbnail cache and bounded texture cache
+- Keep the library filter bar wrapping so the window tiles at any width
+- Load store sessions after the window is shown
+- Pin allocator thresholds so freed artwork returns to the OS
+
 * Mon Nov 09 2026 LinuxGamerLife - 0.3.1-2
 - Reduce the About dialog credits to the copyright holders required by the licence
 

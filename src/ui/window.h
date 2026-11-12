@@ -72,6 +72,8 @@ private:
   void request_epic_library();
   void sign_in_epic();
   void sign_out_epic();
+  void warm_cover_cache();
+  void load_store_sessions();
   void update_epic_status();
   void merge_epic_games();
   void start_ubisoft_worker();
@@ -127,6 +129,7 @@ private:
   Glib::Dispatcher m_artwork_dispatcher;
   sigc::connection m_artwork_connection;
   std::vector<std::jthread> m_artwork_threads;
+  std::jthread m_thumb_thread;
   std::jthread m_igdb_thread;
   std::jthread m_achievements_thread;
   std::mutex m_igdb_mutex;
