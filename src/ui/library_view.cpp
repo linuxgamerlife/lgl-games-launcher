@@ -27,7 +27,6 @@ class GameCard final : public Gtk::Box {
 public:
   GameCard() : Gtk::Box(Gtk::Orientation::VERTICAL, 6) {
     add_css_class("game-card");
-    set_focusable(true);
     set_halign(Gtk::Align::CENTER);
     m_cover_frame.add_css_class("cover-frame");
     m_cover_frame.set_overflow(Gtk::Overflow::HIDDEN);
@@ -252,12 +251,22 @@ LibraryView::LibraryView()
     if (found == m_by_id.end()) {
       return;
     }
-    m_bound_cards[GTK_WIDGET(card->gobj())] = item->get_position();
+    GtkWidget* wrapper = gtk_widget_get_parent(GTK_WIDGET(card->gobj()));
+    if (wrapper != nullptr) {
+      m_bound_items[wrapper] = item->get_position();
+      g_object_set_data(G_OBJECT(wrapper), "lgl-grid-position",
+                        GUINT_TO_POINTER(item->get_position() + 1));
+    }
     card->set_game(found->second, m_cover_size);
+    reconcile_controller_focus();
   });
   factory->signal_unbind().connect([this](const Glib::RefPtr<Gtk::ListItem>& item) {
     if (auto* card = dynamic_cast<GameCard*>(item->get_child())) {
-      m_bound_cards.erase(GTK_WIDGET(card->gobj()));
+      if (GtkWidget* wrapper =
+              gtk_widget_get_parent(GTK_WIDGET(card->gobj()))) {
+        m_bound_items.erase(wrapper);
+        g_object_set_data(G_OBJECT(wrapper), "lgl-grid-position", nullptr);
+      }
       card->clear_art();
     }
   });
@@ -376,7 +385,10 @@ void LibraryView::reload_cards() {
 
 void LibraryView::refresh() { apply(); }
 
-void LibraryView::focus_search() { m_search.grab_focus(); }
+void LibraryView::focus_search() {
+  m_controller_focus_active = false;
+  m_search.grab_focus();
+}
 
 bool LibraryView::controller_navigation_relevant(GtkWidget* focused) const {
   if (!get_mapped() || m_model == nullptr || m_model->get_n_items() == 0) {
@@ -396,7 +408,7 @@ bool LibraryView::controller_navigation_relevant(GtkWidget* focused) const {
 
 unsigned int LibraryView::controller_columns() {
   std::vector<float> x_positions;
-  for (const auto& [widget, position] : m_bound_cards) {
+  for (const auto& [widget, position] : m_bound_items) {
     (void)position;
     if (!gtk_widget_get_mapped(widget)) {
       continue;
@@ -424,9 +436,39 @@ void LibraryView::focus_controller_position(unsigned int position) {
   if (m_model == nullptr || position >= m_model->get_n_items()) {
     return;
   }
+  m_controller_focus_active = true;
   m_selection->set_selected(position);
   m_grid.scroll_to(position,
-                   Gtk::ListScrollFlags::FOCUS | Gtk::ListScrollFlags::SELECT);
+                    Gtk::ListScrollFlags::FOCUS | Gtk::ListScrollFlags::SELECT);
+  reconcile_controller_focus();
+  gtk_widget_add_tick_callback(
+      GTK_WIDGET(m_grid.gobj()),
+      +[](GtkWidget*, GdkFrameClock*, gpointer data) {
+        auto* request =
+            static_cast<std::pair<LibraryView*, unsigned int>*>(data);
+        ++request->second;
+        return request->first->reconcile_controller_focus() ||
+                       request->second >= 30
+                   ? G_SOURCE_REMOVE
+                   : G_SOURCE_CONTINUE;
+      },
+      new std::pair<LibraryView*, unsigned int>(this, 0),
+      +[](gpointer data) {
+        delete static_cast<std::pair<LibraryView*, unsigned int>*>(data);
+      });
+}
+
+bool LibraryView::reconcile_controller_focus() {
+  if (!m_controller_focus_active || m_selection == nullptr) {
+    return true;
+  }
+  const guint selected = m_selection->get_selected();
+  for (const auto& [widget, position] : m_bound_items) {
+    if (position == selected && gtk_widget_get_mapped(widget)) {
+      return gtk_widget_grab_focus(widget);
+    }
+  }
+  return false;
 }
 
 bool LibraryView::move_controller(ControllerAction direction) {
@@ -461,6 +503,7 @@ void LibraryView::apply() {
   GtkRoot* root = gtk_widget_get_root(GTK_WIDGET(gobj()));
   GtkWidget* focused = root != nullptr ? gtk_root_get_focus(root) : nullptr;
   const bool restore_grid_focus = controller_navigation_relevant(focused);
+  m_controller_focus_active = restore_grid_focus;
   std::string selected_id;
   if (m_selection != nullptr && m_model != nullptr &&
       m_selection->get_selected() < m_model->get_n_items()) {

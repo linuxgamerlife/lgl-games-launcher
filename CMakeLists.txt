@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(lgl-games-launcher VERSION 0.4.1 LANGUAGES C CXX)
+project(lgl-games-launcher VERSION 0.4.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,4 +117,21 @@ if(BUILD_TESTING)
   target_link_libraries(test-controller PRIVATE
     PkgConfig::GLIBMM PkgConfig::GTKMM PkgConfig::SDL3)
   add_test(NAME controller-mapping COMMAND test-controller)
+
+  add_executable(test-controller-gtk
+    tests/test_controller_gtk.cpp
+    src/platform/controller.cpp
+    src/ui/gamepad_navigation.cpp
+    src/ui/gamepad_navigation_gtk.cpp
+    src/ui/cover_cache.cpp
+    src/ui/library_view.cpp)
+  target_include_directories(test-controller-gtk PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(test-controller-gtk PRIVATE
+    lgl_launcher_core PkgConfig::GTKMM PkgConfig::ADWAITA PkgConfig::SDL3)
+  find_program(XVFB_RUN xvfb-run REQUIRED)
+  add_test(NAME controller-gtk
+    COMMAND ${XVFB_RUN} -a
+      ${CMAKE_COMMAND} -E env GDK_BACKEND=x11 GSK_RENDERER=gl
+        GTK_A11Y=none NO_AT_BRIDGE=1
+      $<TARGET_FILE:test-controller-gtk>)
 endif()

@@ -97,6 +97,13 @@ window {
   background: @gl_hover;
 }
 
+.controller-input .library-grid > *:focus .game-card,
+.controller-input .library-grid > *:selected .game-card {
+  outline: 3px solid @accent_bg_color;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px alpha(@window_bg_color, 0.9);
+}
+
 .controller-input *:focus {
   outline: 3px solid @accent_bg_color;
   outline-offset: 2px;

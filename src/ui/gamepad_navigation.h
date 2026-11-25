@@ -4,6 +4,7 @@
 
 #include <gtkmm/widget.h>
 
+#include <functional>
 #include <vector>
 
 namespace gameslauncher {
@@ -26,18 +27,23 @@ struct FocusRect {
 class GamepadNavigation {
 public:
   GamepadNavigation(Gtk::Widget& root, LibraryView& library);
+  ~GamepadNavigation();
   void handle(ControllerAction action);
 
 private:
   void move(ControllerAction direction);
-  void collect(GtkWidget* widget, std::vector<GtkWidget*>& widgets) const;
+  bool collect(GtkWidget* widget, std::vector<GtkWidget*>& widgets) const;
+  bool activate(GtkWidget* widget);
+  void activate_popup(GtkWidget* opener,
+                      const std::function<void()>& activation);
+  void focus_open_popup(GtkWidget* surface, GtkWidget* opener) const;
   [[nodiscard]] GtkWidget* active_surface() const;
   [[nodiscard]] GtkWidget* open_popover(GtkWidget* surface) const;
   [[nodiscard]] GtkWidget* focus_scope(GtkWidget* focused) const;
 
   Gtk::Widget& m_root;
   LibraryView& m_library;
-  GtkWidget* m_popup_opener = nullptr;
+  GWeakRef m_popup_opener;
 };
 
 } // namespace gameslauncher

@@ -50,6 +50,7 @@ private:
   void reload_cards();
   [[nodiscard]] unsigned int controller_columns();
   void focus_controller_position(unsigned int position);
+  bool reconcile_controller_focus();
 
   std::vector<Game> m_games;
   std::map<std::string, Game> m_by_id;
@@ -60,7 +61,8 @@ private:
   bool m_favorites_only = false;
   int m_cover_size = 160;
   unsigned int m_controller_columns = 2;
-  std::map<GtkWidget*, unsigned int> m_bound_cards;
+  bool m_controller_focus_active = false;
+  std::map<GtkWidget*, unsigned int> m_bound_items;
 
   Gtk::Box m_filter_bar;
   Gtk::Box m_filter_row;

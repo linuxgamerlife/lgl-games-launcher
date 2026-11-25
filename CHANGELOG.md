@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.2] - 2026-11-25
+
+### Fixed
+
+- Kept grid selection and native list-item focus synchronized while scrolling, resizing,
+  filtering and recycling virtualized cards.
+- Activated FlowBox-wrapped GTK and Adwaita check, toggle, switch, dropdown and button
+  controls through their semantic control.
+- Initialized popup focus immediately for Start, menu buttons and dropdowns so the first
+  directional input moves from the current item instead of only establishing focus.
+
 ## [0.4.1] — 2026-11-25
 
 ### Changed

@@ -27,6 +27,11 @@
   <url type="homepage">https://github.com/linuxgamerlife/lgl-games-launcher</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.2" date="2026-11-25">
+      <description>
+        <p>Reliable virtualized grid focus, semantic GTK control activation and immediate popup focus for controller navigation.</p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-11-25">
       <description>
         <p>Actual minimized login startup and queued controller navigation with scoped focus.</p>
