@@ -50,6 +50,39 @@ void test_focus_geometry() {
                   ==, 2);
 }
 
+void test_grid_navigation() {
+  using gameslauncher::ControllerAction;
+  using gameslauncher::grid_navigation_target;
+
+  g_assert_cmpuint(grid_navigation_target(5, 12, 4, ControllerAction::Left), ==,
+                   4);
+  g_assert_cmpuint(grid_navigation_target(5, 12, 4, ControllerAction::Right), ==,
+                   6);
+  g_assert_cmpuint(grid_navigation_target(5, 12, 4, ControllerAction::Up), ==,
+                   1);
+  g_assert_cmpuint(grid_navigation_target(5, 12, 4, ControllerAction::Down), ==,
+                   9);
+
+  for (const unsigned int columns : {2U, 3U, 5U, 12U}) {
+    const unsigned int current = columns - 1;
+    g_assert_cmpuint(
+        grid_navigation_target(current, columns * 2 - 1, columns,
+                               ControllerAction::Down),
+        ==, columns * 2 - 2);
+    g_assert_cmpuint(
+        grid_navigation_target(columns, columns * 3, columns,
+                               ControllerAction::Down),
+        ==, columns * 2);
+  }
+
+  unsigned int current = 4;
+  for (unsigned int repeat = 0; repeat < 100; ++repeat) {
+    current =
+        grid_navigation_target(current, 47, 5, ControllerAction::Down);
+  }
+  g_assert_cmpuint(current, ==, 46);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -57,5 +90,6 @@ int main(int argc, char** argv) {
   g_test_add_func("/controller/dead-zone", test_dead_zone_and_mapping);
   g_test_add_func("/controller/repeat", test_repeat_is_bounded);
   g_test_add_func("/controller/focus-geometry", test_focus_geometry);
+  g_test_add_func("/controller/grid-navigation", test_grid_navigation);
   return g_test_run();
 }

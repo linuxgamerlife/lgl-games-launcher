@@ -78,6 +78,7 @@ add_executable(lgl-games-launcher
   src/platform/controller.cpp
   src/platform/status_notifier.cpp
   src/ui/gamepad_navigation.cpp
+  src/ui/gamepad_navigation_gtk.cpp
   src/ui/themewatcher.cpp
   src/ui/window.cpp
   src/ui/cover_cache.cpp

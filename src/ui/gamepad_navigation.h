@@ -8,6 +8,8 @@
 
 namespace gameslauncher {
 
+class LibraryView;
+
 struct FocusRect {
   double x;
   double y;
@@ -16,18 +18,24 @@ struct FocusRect {
 };
 
 [[nodiscard]] int nearest_focus(const std::vector<FocusRect>& rectangles, int current,
-                                ControllerAction direction);
+                                 ControllerAction direction);
+[[nodiscard]] unsigned int grid_navigation_target(
+    unsigned int current, unsigned int item_count, unsigned int columns,
+    ControllerAction direction);
 
 class GamepadNavigation {
 public:
-  explicit GamepadNavigation(Gtk::Widget& root);
+  GamepadNavigation(Gtk::Widget& root, LibraryView& library);
   void handle(ControllerAction action);
 
 private:
   void move(ControllerAction direction);
   void collect(GtkWidget* widget, std::vector<GtkWidget*>& widgets) const;
+  [[nodiscard]] GtkWidget* active_surface() const;
+  [[nodiscard]] GtkWidget* open_popover(GtkWidget* surface) const;
 
   Gtk::Widget& m_root;
+  LibraryView& m_library;
 };
 
 } // namespace gameslauncher

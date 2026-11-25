@@ -1,7 +1,6 @@
 #include "ui/gamepad_navigation.h"
 
-#include <gtk/gtk.h>
-
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -51,90 +50,33 @@ int nearest_focus(const std::vector<FocusRect>& rectangles, int current,
   return best;
 }
 
-GamepadNavigation::GamepadNavigation(Gtk::Widget& root) : m_root(root) {}
-
-void GamepadNavigation::collect(GtkWidget* widget, std::vector<GtkWidget*>& widgets) const {
-  if (gtk_widget_get_mapped(widget) && gtk_widget_get_sensitive(widget) &&
-      gtk_widget_get_focusable(widget)) {
-    widgets.push_back(widget);
+unsigned int grid_navigation_target(unsigned int current, unsigned int item_count,
+                                    unsigned int columns,
+                                    ControllerAction direction) {
+  if (item_count == 0) {
+    return 0;
   }
-  for (GtkWidget* child = gtk_widget_get_first_child(widget); child != nullptr;
-       child = gtk_widget_get_next_sibling(child)) {
-    collect(child, widgets);
-  }
-}
-
-void GamepadNavigation::move(ControllerAction direction) {
-  std::vector<GtkWidget*> widgets;
-  collect(m_root.gobj(), widgets);
-  std::vector<FocusRect> rectangles;
-  rectangles.reserve(widgets.size());
-  int current = -1;
-  GtkRoot* root = gtk_widget_get_root(m_root.gobj());
-  GtkWidget* focused = root != nullptr ? gtk_root_get_focus(root) : nullptr;
-  for (std::size_t i = 0; i < widgets.size(); ++i) {
-    graphene_rect_t bounds{};
-    if (!gtk_widget_compute_bounds(widgets[i], m_root.gobj(), &bounds)) {
-      graphene_rect_init(&bounds, 0, 0, 0, 0);
-    }
-    rectangles.push_back(
-        {bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height});
-    if (widgets[i] == focused) {
-      current = static_cast<int>(i);
-    }
-  }
-  const int next = nearest_focus(rectangles, current, direction);
-  if (next >= 0) {
-    gtk_widget_grab_focus(widgets[static_cast<std::size_t>(next)]);
-  }
-}
-
-void GamepadNavigation::handle(ControllerAction action) {
-  switch (action) {
-    case ControllerAction::Up:
-    case ControllerAction::Down:
+  current = std::min(current, item_count - 1);
+  columns = std::max(1U, columns);
+  const unsigned int column = current % columns;
+  switch (direction) {
     case ControllerAction::Left:
+      return column > 0 ? current - 1 : current;
     case ControllerAction::Right:
-      move(action);
-      break;
-    case ControllerAction::Activate: {
-      GtkRoot* root = gtk_widget_get_root(m_root.gobj());
-      if (root != nullptr) {
-        if (GtkWidget* focused = gtk_root_get_focus(root)) {
-          GtkWidget* ancestor = focused;
-          while (ancestor != nullptr && !GTK_IS_GRID_VIEW(ancestor)) {
-            ancestor = gtk_widget_get_parent(ancestor);
-          }
-          if (ancestor != nullptr) {
-            GtkSelectionModel* model =
-                gtk_grid_view_get_model(GTK_GRID_VIEW(ancestor));
-            if (GTK_IS_SINGLE_SELECTION(model)) {
-              const guint selected =
-                  gtk_single_selection_get_selected(GTK_SINGLE_SELECTION(model));
-              if (selected != GTK_INVALID_LIST_POSITION) {
-                gtk_widget_activate_action(ancestor, "list.activate-item", "u",
-                                           selected);
-                break;
-              }
-            }
-          }
-          gtk_widget_activate(focused);
-        }
+      return column + 1 < columns && current + 1 < item_count ? current + 1
+                                                              : current;
+    case ControllerAction::Up:
+      return current >= columns ? current - columns : current;
+    case ControllerAction::Down:
+      if (current + columns < item_count) {
+        return current + columns;
       }
-      break;
-    }
-    case ControllerAction::Back:
-    case ControllerAction::Previous:
-      gtk_widget_activate_action(m_root.gobj(), "win.back", nullptr);
-      break;
-    case ControllerAction::Next:
-      gtk_widget_activate_action(m_root.gobj(), "win.forward", nullptr);
-      break;
-    case ControllerAction::Menu:
-      gtk_widget_activate_action(m_root.gobj(), "win.menu", nullptr);
-      break;
-    case ControllerAction::Count:
-      break;
+      if (current / columns < (item_count - 1) / columns) {
+        return item_count - 1;
+      }
+      return current;
+    default:
+      return current;
   }
 }
 

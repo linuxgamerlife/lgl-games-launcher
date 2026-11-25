@@ -34,7 +34,7 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
                std::function<bool()> tray_available)
     : Gtk::ApplicationWindow(application),
       m_tray_available(std::move(tray_available)),
-      m_gamepad_navigation(*this) {
+      m_gamepad_navigation(*this, m_library) {
   set_title("LGL Games Launcher");
   set_default_size(m_settings.window_width(), m_settings.window_height());
   set_size_request(640, 420);
@@ -405,6 +405,7 @@ void Window::show_preferences() {
         "Control how LGL Games Launcher starts with your desktop session.");
 
     m_autostart_switch = adw_switch_row_new();
+    gtk_widget_set_focusable(m_autostart_switch, true);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(m_autostart_switch),
                                   "Start in tray on login");
     adw_action_row_set_subtitle(

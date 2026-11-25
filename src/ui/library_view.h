@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/library.h"
+#include "platform/controller.h"
 
 #include <gtkmm/box.h>
 #include <gtkmm/checkbutton.h>
@@ -35,6 +36,9 @@ public:
   void refresh();
   void set_cover_size(int pixels);
   void focus_search();
+  [[nodiscard]] bool controller_navigation_relevant(GtkWidget* focused) const;
+  bool move_controller(ControllerAction direction);
+  bool activate_controller();
 
   sigc::signal<void(const std::string&)>& signal_open_game() { return m_open_game; }
   sigc::signal<void(const std::string&)>& signal_sort_changed() { return m_sort_changed; }
@@ -44,6 +48,8 @@ public:
 private:
   void apply();
   void reload_cards();
+  [[nodiscard]] unsigned int controller_columns();
+  void focus_controller_position(unsigned int position);
 
   std::vector<Game> m_games;
   std::map<std::string, Game> m_by_id;
@@ -53,6 +59,8 @@ private:
   bool m_installed_only = false;
   bool m_favorites_only = false;
   int m_cover_size = 160;
+  unsigned int m_controller_columns = 2;
+  std::map<GtkWidget*, unsigned int> m_bound_cards;
 
   Gtk::Box m_filter_bar;
   Gtk::Box m_filter_row;
