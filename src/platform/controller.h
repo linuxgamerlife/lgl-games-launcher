@@ -1,5 +1,6 @@
 #pragma once
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <sigc++/connection.h>
 #include <sigc++/signal.h>
@@ -30,6 +31,31 @@ struct ControllerDiagnostics {
 // notice explaining that SDL, Steam Input or permissions may be the cause.
 [[nodiscard]] std::string controller_diagnostics_notice(
     const ControllerDiagnostics& diagnostics);
+
+// Warns once when a gamepad stays open without any button or axis event.
+class ControllerInputWatchdog {
+public:
+  static constexpr std::uint64_t kGraceMs = 5000;
+
+  void opened(std::uint64_t now_ms);
+  void input();
+  void closed();
+  // True at most once per open session, once the grace period has elapsed.
+  [[nodiscard]] bool take_warning(std::uint64_t now_ms);
+
+private:
+  bool m_armed = false;
+  bool m_input_seen = false;
+  bool m_warned = false;
+  std::uint64_t m_opened_at = 0;
+};
+
+// Generates pending SDL events and then drains one batch of gamepad events.
+// The pump runs first because HIDAPI controller input is only produced during
+// SDL_PumpEvents; the callback is a seam so tests can prove that ordering.
+using ControllerEventPump = void (*)();
+int pump_and_drain_gamepad_events(SDL_Event* events, int capacity,
+                                  ControllerEventPump pump);
 
 // Every controller action the window understands. `Count` is not an action.
 // The four directions stay first: held repeat applies to them only.
@@ -120,6 +146,7 @@ private:
   std::vector<SDL_JoystickID> m_open_failures;
   ControllerDiagnostics m_diagnostics;
   ControllerMapper m_mapper;
+  ControllerInputWatchdog m_watchdog;
   sigc::connection m_poll;
   sigc::signal<void(ControllerAction)> m_action;
 };

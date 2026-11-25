@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.2-4] - 2026-11-25
+
+### Fixed
+
+- Controller input now pumps SDL events before draining the queue, so input from real
+  HIDAPI hardware is generated instead of only stale queued events being read.
+
+### Added
+
+- A one-time log warning when a gamepad stays open but sends no button or axis events
+  within five seconds, naming SDL event pumping and Steam Input as likely causes.
+
 ## [0.4.2-3] - 2026-11-25
 
 ### Fixed

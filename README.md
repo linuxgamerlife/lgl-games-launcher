@@ -48,7 +48,7 @@ is Epic, which you enable explicitly. No telemetry and no background recording.
   window and minimizes it.
 - No account requirement for Steam/Faugus browsing, no telemetry and no background recording.
 
-The current package release is **0.4.2-2**.
+The current package release is **0.4.2-4**.
 
 ---
 
@@ -62,7 +62,7 @@ sudo dnf install lgl-games-launcher
 ```
 
 Launch **LGL Games Launcher** from the application menu. The current package release is
-**0.4.2-2**.
+**0.4.2-4**.
 
 ---
 

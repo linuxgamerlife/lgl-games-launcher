@@ -274,6 +274,44 @@ std::string controller_diagnostics_notice(
   return notice + "." + hint;
 }
 
+void ControllerInputWatchdog::opened(std::uint64_t now_ms) {
+  if (m_input_seen) {
+    return;
+  }
+  // A controller that appears before any input restarts the grace period.
+  m_armed = true;
+  m_opened_at = now_ms;
+  m_warned = false;
+}
+
+void ControllerInputWatchdog::input() { m_input_seen = true; }
+
+void ControllerInputWatchdog::closed() {
+  m_armed = false;
+  m_input_seen = false;
+  m_warned = false;
+  m_opened_at = 0;
+}
+
+bool ControllerInputWatchdog::take_warning(std::uint64_t now_ms) {
+  if (!m_armed || m_input_seen || m_warned ||
+      now_ms - m_opened_at < kGraceMs) {
+    return false;
+  }
+  m_warned = true;
+  return true;
+}
+
+int pump_and_drain_gamepad_events(SDL_Event* events, int capacity,
+                                  ControllerEventPump pump) {
+  if (pump != nullptr) {
+    pump();
+  }
+  return SDL_PeepEvents(events, capacity, SDL_GETEVENT,
+                        SDL_EVENT_GAMEPAD_AXIS_MOTION,
+                        SDL_EVENT_GAMEPAD_UPDATE_COMPLETE);
+}
+
 Controller::Controller() {
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
     m_diagnostics.error = sdl_error_detail();
@@ -311,6 +349,7 @@ void Controller::open_gamepad(SDL_JoystickID id) {
   if (SDL_Gamepad* gamepad = SDL_OpenGamepad(id)) {
     m_gamepads.emplace(id, gamepad);
     m_mapper.connect(id);
+    m_watchdog.opened(SDL_GetTicks());
     std::erase(m_open_failures, id);
   } else if (std::find(m_open_failures.begin(), m_open_failures.end(), id) ==
              m_open_failures.end()) {
@@ -330,6 +369,9 @@ void Controller::close_gamepad(SDL_JoystickID id) {
     m_gamepads.erase(found);
   }
   m_mapper.disconnect(id);
+  if (m_gamepads.empty()) {
+    m_watchdog.closed();
+  }
   // Keep the failure record so a reconnect loop does not repeat the warning.
   // A successful open clears it.
 }
@@ -337,10 +379,8 @@ void Controller::close_gamepad(SDL_JoystickID id) {
 bool Controller::poll() {
   const std::uint64_t now = SDL_GetTicks();
   SDL_Event events[32];
-  int count = 0;
-  do {
-    count = SDL_PeepEvents(events, 32, SDL_GETEVENT, SDL_EVENT_GAMEPAD_AXIS_MOTION,
-                           SDL_EVENT_GAMEPAD_UPDATE_COMPLETE);
+  int count = pump_and_drain_gamepad_events(events, 32, SDL_PumpEvents);
+  while (count > 0) {
     for (int i = 0; i < count; ++i) {
       const SDL_Event& event = events[i];
       if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
@@ -350,6 +390,7 @@ bool Controller::poll() {
         (void)m_mapper.update(now);
       } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
                  event.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        m_watchdog.input();
         m_mapper.button(event.gbutton.which,
                         static_cast<SDL_GamepadButton>(event.gbutton.button),
                         event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
@@ -357,12 +398,24 @@ bool Controller::poll() {
           m_action.emit(action);
         }
       } else if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        m_watchdog.input();
         m_mapper.axis(event.gaxis.which,
                       static_cast<SDL_GamepadAxis>(event.gaxis.axis),
                       event.gaxis.value);
       }
     }
-  } while (count == 32);
+    if (count < 32) {
+      break;
+    }
+    count = SDL_PeepEvents(events, 32, SDL_GETEVENT,
+                           SDL_EVENT_GAMEPAD_AXIS_MOTION,
+                           SDL_EVENT_GAMEPAD_UPDATE_COMPLETE);
+  }
+  if (m_watchdog.take_warning(now)) {
+    g_warning("Controller is open but no gamepad input events have arrived "
+              "after %u s; SDL event pumping or Steam Input may be at fault",
+              static_cast<unsigned>(ControllerInputWatchdog::kGraceMs / 1000));
+  }
   for (ControllerAction action : m_mapper.update(now)) {
     m_action.emit(action);
   }

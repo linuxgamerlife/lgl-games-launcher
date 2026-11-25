@@ -15,6 +15,7 @@ namespace {
 using gameslauncher::Controller;
 using gameslauncher::ControllerAction;
 using gameslauncher::ControllerDiagnostics;
+using gameslauncher::ControllerInputWatchdog;
 using gameslauncher::ControllerMapper;
 using gameslauncher::ControllerState;
 
@@ -313,6 +314,67 @@ void test_synthetic_sdl_event_reaches_controller() {
   SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
+bool g_pump_pushed = false;
+
+void push_button_during_pump() {
+  SDL_Event event{};
+  event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+  event.gbutton.which = 7;
+  event.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+  event.gbutton.down = true;
+  g_pump_pushed = SDL_PushEvent(&event);
+}
+
+void noop_pump() {}
+
+// A real HIDAPI device is unavailable in CI, so the injected pump stands in for
+// SDL_PumpEvents: if the drain ran first, the queue would still be empty.
+void test_pump_runs_before_drain() {
+  if (!SDL_InitSubSystem(SDL_INIT_EVENTS)) {
+    g_test_skip("SDL event subsystem unavailable");
+    return;
+  }
+  g_pump_pushed = false;
+  SDL_Event events[4];
+  const int count = gameslauncher::pump_and_drain_gamepad_events(
+      events, 4, push_button_during_pump);
+  g_assert_true(g_pump_pushed);
+  g_assert_cmpint(count, ==, 1);
+  g_assert_cmpint(events[0].type, ==, SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+  g_assert_cmpint(events[0].gbutton.button, ==, SDL_GAMEPAD_BUTTON_SOUTH);
+  g_assert_cmpint(
+      gameslauncher::pump_and_drain_gamepad_events(events, 4, noop_pump), ==, 0);
+  SDL_QuitSubSystem(SDL_INIT_EVENTS);
+}
+
+void test_input_watchdog_warns_once() {
+  ControllerInputWatchdog watchdog;
+  watchdog.opened(1000);
+  g_assert_false(
+      watchdog.take_warning(1000 + ControllerInputWatchdog::kGraceMs - 1));
+  g_assert_true(watchdog.take_warning(1000 + ControllerInputWatchdog::kGraceMs));
+  // Warned once: later polls stay quiet.
+  g_assert_false(
+      watchdog.take_warning(1000 + ControllerInputWatchdog::kGraceMs + 16));
+
+  watchdog.closed();
+  watchdog.opened(10'000);
+  watchdog.input();
+  g_assert_false(watchdog.take_warning(70'000));
+  // A second controller opening must not re-arm the warning after input.
+  watchdog.opened(11'000);
+  g_assert_false(
+      watchdog.take_warning(11'000 + ControllerInputWatchdog::kGraceMs));
+
+  // Disconnect and reconnect with no input re-arms the watchdog.
+  watchdog.closed();
+  watchdog.opened(20'000);
+  g_assert_false(
+      watchdog.take_warning(20'000 + ControllerInputWatchdog::kGraceMs - 1));
+  g_assert_true(
+      watchdog.take_warning(20'000 + ControllerInputWatchdog::kGraceMs));
+}
+
 void test_diagnostics_summary_and_notice() {
   ControllerDiagnostics diagnostics;
   diagnostics.initialized = true;
@@ -376,6 +438,8 @@ int main(int argc, char** argv) {
   g_test_add_func("/controller/grid-navigation", test_grid_navigation);
   g_test_add_func("/controller/synthetic-sdl-event",
                   test_synthetic_sdl_event_reaches_controller);
+  g_test_add_func("/controller/pump-before-drain", test_pump_runs_before_drain);
+  g_test_add_func("/controller/input-watchdog", test_input_watchdog_warns_once);
   g_test_add_func("/controller/diagnostics", test_diagnostics_summary_and_notice);
   return g_test_run();
 }

@@ -133,6 +133,8 @@ the last controller focus.
 Each launch logs a one-line SDL gamepad summary with detected, opened and failed counts. If no
 controller opens, a short in-window notice explains that the device may be claimed by Steam
 Input or blocked by permissions; that notice is not persistent and does not block the window.
+If an opened controller sends no button or axis input for five seconds, the log warns once that
+SDL event pumping or Steam Input may be at fault.
 
 Text entry, including search and embedded WebKit sign-in pages, requires a keyboard in this
 phase. On-screen keyboard integration, remapping, Guide-button actions and multi-controller

@@ -1,6 +1,6 @@
 Name:           lgl-games-launcher
 Version:        0.4.2
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
 License:        GPL-3.0-or-later
@@ -63,6 +63,10 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Wed Nov 25 2026 LinuxGamerLife - 0.4.2-4
+- Pump SDL events before draining so controller input from real hardware is received
+- Warn once when a gamepad stays open without any button or axis input
+
 * Wed Nov 25 2026 LinuxGamerLife - 0.4.2-3
 - Apply the first directional press that enters controller mode instead of discarding it
 - Route B from the library grid, Details, popups, dialogs and Search consistently
