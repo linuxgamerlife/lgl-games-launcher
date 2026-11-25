@@ -149,7 +149,9 @@ The identifiers are used in tests, code comments and review checklists.
 - `SEC-PATH-09` Login autostart writes only the fixed app-owned desktop filename under the
   user's XDG autostart directory. It refuses a non-directory or symlinked directory, uses a
   private same-directory temporary file plus `fsync` and rename, never changes permissions on
-  an existing shared directory, and disables by unlinking only that exact filename.
+  an existing shared directory, and disables only when that exact filename is a regular,
+  non-symlink desktop entry with the expected application Type, Name and exact Exec command.
+  Conflicting, malformed, foreign-command and symlink entries are never overwritten or removed.
 
 ### 5.4 Archives and backups
 

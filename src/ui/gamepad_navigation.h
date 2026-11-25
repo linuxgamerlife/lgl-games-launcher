@@ -33,9 +33,11 @@ private:
   void collect(GtkWidget* widget, std::vector<GtkWidget*>& widgets) const;
   [[nodiscard]] GtkWidget* active_surface() const;
   [[nodiscard]] GtkWidget* open_popover(GtkWidget* surface) const;
+  [[nodiscard]] GtkWidget* focus_scope(GtkWidget* focused) const;
 
   Gtk::Widget& m_root;
   LibraryView& m_library;
+  GtkWidget* m_popup_opener = nullptr;
 };
 
 } // namespace gameslauncher

@@ -34,7 +34,6 @@
 #include <memory>
 #include <optional>
 #include <condition_variable>
-#include <functional>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -47,8 +46,7 @@ class UbisoftLoginDialog;
 
 class Window final : public Gtk::ApplicationWindow {
 public:
-  explicit Window(const Glib::RefPtr<Gtk::Application>& application,
-                  std::function<bool()> tray_available);
+  explicit Window(const Glib::RefPtr<Gtk::Application>& application);
   ~Window() override;
 
   void open_game(const std::string& app_id);
@@ -94,6 +92,7 @@ private:
   void update_game_flags(const std::string& app_id, const GameFlags& flags);
   void show_about();
   void update_dark_class();
+  void set_controller_input(bool active);
   [[nodiscard]] Game* find_game(const std::string& app_id);
   [[nodiscard]] const Game* find_game(const std::string& app_id) const;
 
@@ -110,6 +109,8 @@ private:
   Gtk::Overlay m_overlay;
   Gtk::Revealer m_notice_revealer;
   Gtk::Label m_notice;
+  Gtk::Revealer m_controller_prompt_revealer;
+  Gtk::Label m_controller_prompt;
   Gtk::Stack m_stack;
   LibraryView m_library;
   DetailsView m_details;
@@ -128,7 +129,6 @@ private:
   StoreScanResult m_store_scan;
   std::vector<Game> m_games;
   ThemeWatcher m_theme;
-  std::function<bool()> m_tray_available;
   Controller m_controller;
   GamepadNavigation m_gamepad_navigation;
   sigc::connection m_controller_connection;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(lgl-games-launcher VERSION 0.4.0 LANGUAGES C CXX)
+project(lgl-games-launcher VERSION 0.4.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -76,7 +76,6 @@ add_executable(lgl-games-launcher
   ${RESOURCE_C}
   src/main.cpp
   src/platform/controller.cpp
-  src/platform/status_notifier.cpp
   src/ui/gamepad_navigation.cpp
   src/ui/gamepad_navigation_gtk.cpp
   src/ui/themewatcher.cpp

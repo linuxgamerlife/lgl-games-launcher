@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 namespace gameslauncher {
@@ -29,16 +30,35 @@ struct ControllerState {
 
 class ControllerMapper {
 public:
-  static constexpr std::int16_t kDeadZone = 12000;
+  static constexpr std::int16_t kActivationThreshold = 16000;
+  static constexpr std::int16_t kReleaseThreshold = 9000;
+  static constexpr std::int16_t kCrossoverMargin = 5000;
+  static constexpr std::uint64_t kInitialRepeatMs = 350;
+  static constexpr std::uint64_t kRepeatMs = 110;
 
   [[nodiscard]] static ControllerState map(std::int16_t x, std::int16_t y,
-                                           const std::array<bool, 15>& buttons);
+                                           const std::array<bool, SDL_GAMEPAD_BUTTON_COUNT>& buttons);
+  void connect(SDL_JoystickID id);
+  void disconnect(SDL_JoystickID id);
+  void button(SDL_JoystickID id, SDL_GamepadButton button, bool pressed);
+  void axis(SDL_JoystickID id, SDL_GamepadAxis axis, std::int16_t value);
   [[nodiscard]] std::vector<ControllerAction> update(const ControllerState& state,
                                                      std::uint64_t now_ms);
+  [[nodiscard]] std::vector<ControllerAction> update(std::uint64_t now_ms);
 
 private:
+  struct DeviceState {
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> buttons{};
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+  };
+
+  [[nodiscard]] ControllerState combined_state();
+
+  std::map<SDL_JoystickID, DeviceState> m_devices;
   std::array<bool, static_cast<std::size_t>(ControllerAction::Count)> m_previous{};
   std::array<std::uint64_t, static_cast<std::size_t>(ControllerAction::Count)> m_repeat_at{};
+  ControllerAction m_stick_direction = ControllerAction::Count;
 };
 
 class Controller {
@@ -53,13 +73,13 @@ public:
 
 private:
   bool poll();
-  void refresh_gamepads();
+  void open_gamepad(SDL_JoystickID id);
+  void close_gamepad(SDL_JoystickID id);
 
-  std::vector<SDL_Gamepad*> m_gamepads;
+  std::map<SDL_JoystickID, SDL_Gamepad*> m_gamepads;
   std::vector<SDL_JoystickID> m_open_failures;
   ControllerMapper m_mapper;
   sigc::connection m_poll;
-  std::uint64_t m_last_refresh = 0;
   sigc::signal<void(ControllerAction)> m_action;
 };
 

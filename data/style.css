@@ -97,6 +97,20 @@ window {
   background: @gl_hover;
 }
 
+.controller-input *:focus {
+  outline: 3px solid @accent_bg_color;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px alpha(@window_bg_color, 0.9);
+}
+
+.controller-prompts {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: alpha(@window_bg_color, 0.92);
+  border: 1px solid @accent_bg_color;
+  font-weight: 600;
+}
+
 .cover-frame {
   background: @gl_sunken;
   border-radius: 4px;

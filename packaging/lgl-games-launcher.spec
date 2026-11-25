@@ -1,5 +1,5 @@
 Name:           lgl-games-launcher
-Version:        0.4.0
+Version:        0.4.1
 Release:        1%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
@@ -63,6 +63,10 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Wed Nov 25 2026 LinuxGamerLife - 0.4.1-1
+- Replace tray startup with an app-managed minimized window on login
+- Use queued SDL 3 controller events with dominant-axis hysteresis and focus scopes
+
 * Wed Nov 25 2026 LinuxGamerLife - 0.4.0-1
 - Add SDL 3 controller navigation
 - Add optional non-interrupting tray autostart

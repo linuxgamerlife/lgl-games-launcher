@@ -133,13 +133,13 @@ legacy/qt/                 read-only upstream reference (not built)
 
 ### Implemented desktop and controller slice
 
-The current source includes an app-owned XDG autostart writer, a GIO D-Bus
-`StatusNotifierItem`, SDL 3 gamepad polling and a GTK geometry-based focus navigator.
-`--start-in-tray` holds the primary application without constructing `Window`; tray activation
-or a normal invocation constructs it lazily. The notifier re-registers when the watcher returns,
-and close-to-tray is conditional on successful watcher registration. SDL initializes only the
-gamepad subsystem and emits semantic actions on the GLib main loop; GTK consumes those actions
-through existing named window actions rather than synthetic key events.
+The current source includes a safely managed XDG autostart writer, a normal mapped/minimized
+startup path, queued SDL 3 gamepad events and a GTK semantic focus navigator. The
+`--start-minimized` path constructs the ordinary `Window`, maps it, then requests minimization;
+the window remains the application lifetime owner. A normal second invocation presents it.
+SDL initializes only the gamepad subsystem and drains gamepad events non-blockingly from the
+GLib main loop. GTK consumes semantic actions through explicit surface scopes and existing
+named window actions rather than synthetic key events.
 
 Dependency direction is one-way:
 
@@ -307,7 +307,7 @@ SQLite: play_sessions, play_session_intervals, play_baselines,
 | Image decode | `GThreadPool` | `Glib::Dispatcher` → texture |
 | Archive/save copy | worker | dispatcher |
 | Session poll | sessiond worker | database + optional socket |
-| Controller poll | main loop source at fixed rate | direct state update |
+| Controller events/repeat | non-blocking main loop source | queued SDL transitions and bounded repeat |
 | Theme reload | main loop, debounced 200 ms | signal |
 
 Rules:

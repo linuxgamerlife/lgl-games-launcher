@@ -30,10 +30,8 @@ constexpr const char* kIconResource =
 
 } // namespace
 
-Window::Window(const Glib::RefPtr<Gtk::Application>& application,
-               std::function<bool()> tray_available)
+Window::Window(const Glib::RefPtr<Gtk::Application>& application)
     : Gtk::ApplicationWindow(application),
-      m_tray_available(std::move(tray_available)),
       m_gamepad_navigation(*this, m_library) {
   set_title("LGL Games Launcher");
   set_default_size(m_settings.window_width(), m_settings.window_height());
@@ -41,7 +39,10 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
 
   m_theme.install();
   m_controller_connection = m_controller.signal_action().connect(
-      [this](ControllerAction action) { m_gamepad_navigation.handle(action); });
+      [this](ControllerAction action) {
+        set_controller_input(true);
+        m_gamepad_navigation.handle(action);
+      });
   m_theme_connection = m_theme.signal_changed().connect([this] { update_dark_class(); });
   m_artwork_connection = m_artwork_dispatcher.connect([this] {
     apply_cached_covers();
@@ -151,6 +152,9 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
   });
 
   build_header();
+  m_header.add_css_class("controller-scope");
+  m_library.add_css_class("controller-scope");
+  m_details.add_css_class("controller-scope");
 
   m_stack.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
   m_stack.add(m_library, "library");
@@ -172,7 +176,38 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
   m_notice_revealer.set_can_target(false);
   m_notice_revealer.set_child(m_notice);
   m_overlay.add_overlay(m_notice_revealer);
+  m_controller_prompt.set_text("A  Select    B  Back    LB/RB  History    ☰  Menu");
+  m_controller_prompt.add_css_class("controller-prompts");
+  m_controller_prompt_revealer.set_halign(Gtk::Align::END);
+  m_controller_prompt_revealer.set_valign(Gtk::Align::END);
+  m_controller_prompt_revealer.set_margin_end(14);
+  m_controller_prompt_revealer.set_margin_bottom(10);
+  m_controller_prompt_revealer.set_child(m_controller_prompt);
+  m_overlay.add_overlay(m_controller_prompt_revealer);
   set_child(m_overlay);
+
+  GtkEventController* key = gtk_event_controller_key_new();
+  g_signal_connect_swapped(key, "key-pressed",
+                           G_CALLBACK(+[](Window* self) {
+                             self->set_controller_input(false);
+                             return false;
+                           }),
+                           this);
+  gtk_widget_add_controller(GTK_WIDGET(gobj()), key);
+  GtkEventController* motion = gtk_event_controller_motion_new();
+  g_signal_connect_swapped(motion, "motion",
+                           G_CALLBACK(+[](Window* self) {
+                             self->set_controller_input(false);
+                           }),
+                           this);
+  gtk_widget_add_controller(GTK_WIDGET(gobj()), motion);
+  GtkGesture* click = gtk_gesture_click_new();
+  g_signal_connect_swapped(click, "pressed",
+                           G_CALLBACK(+[](Window* self) {
+                             self->set_controller_input(false);
+                           }),
+                           this);
+  gtk_widget_add_controller(GTK_WIDGET(gobj()), GTK_EVENT_CONTROLLER(click));
 
   auto back_click = Gtk::GestureClick::create();
   back_click->set_button(8);
@@ -239,10 +274,6 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
       [this] {
         m_settings.set_window_width(get_width());
         m_settings.set_window_height(get_height());
-        if (m_tray_available && m_tray_available()) {
-          set_visible(false);
-          return true;
-        }
         return false;
       },
       false);
@@ -398,6 +429,7 @@ void Window::show_preferences() {
     m_preferences->set_hide_on_close(true);
 
     GtkWidget* page = adw_preferences_page_new();
+    gtk_widget_add_css_class(page, "controller-scope");
     GtkWidget* group = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group), "Startup");
     adw_preferences_group_set_description(
@@ -407,10 +439,10 @@ void Window::show_preferences() {
     m_autostart_switch = adw_switch_row_new();
     gtk_widget_set_focusable(m_autostart_switch, true);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(m_autostart_switch),
-                                  "Start in tray on login");
+                                  "Start minimized on login");
     adw_action_row_set_subtitle(
         ADW_ACTION_ROW(m_autostart_switch),
-        "Start without opening a window; activate the tray icon when needed.");
+        "Open the normal application window and minimize it after login.");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), m_autostart_switch);
 
     m_preferences_error = adw_action_row_new();
@@ -442,7 +474,7 @@ void Window::show_preferences() {
           gtk_widget_set_visible(self->m_preferences_error, false);
           if (requested) {
             self->show_notice(
-                "LGL Games Launcher will start in the tray when you log in.");
+                "LGL Games Launcher will start minimized when you log in.");
           }
         }),
         this);
@@ -456,6 +488,15 @@ void Window::show_preferences() {
   }
   gtk_widget_set_visible(m_preferences_error, false);
   m_preferences->present();
+}
+
+void Window::set_controller_input(bool active) {
+  if (active) {
+    add_css_class("controller-input");
+  } else {
+    remove_css_class("controller-input");
+  }
+  m_controller_prompt_revealer.set_reveal_child(active);
 }
 
 void Window::apply_title_bar(bool system, bool runtime) {
@@ -656,6 +697,7 @@ void Window::show_game(const std::string& app_id) {
   }
   m_details.set_game(*game);
   m_stack.set_visible_child(m_details);
+  gtk_widget_child_focus(GTK_WIDGET(m_details.gobj()), GTK_DIR_TAB_FORWARD);
   load_igdb(app_id);
   load_achievements(app_id);
 }

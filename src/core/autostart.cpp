@@ -1,6 +1,7 @@
 #include "core/autostart.h"
 
 #include <glibmm/miscutils.h>
+#include <glibmm/keyfile.h>
 #include <glib.h>
 
 #include <cerrno>
@@ -20,13 +21,15 @@ constexpr const char* kDesktopEntry =
     "[Desktop Entry]\n"
     "Type=Application\n"
     "Name=LGL Games Launcher\n"
-    "Comment=Start LGL Games Launcher in the system tray\n"
-    "Exec=lgl-games-launcher --start-in-tray\n"
+    "Comment=Start LGL Games Launcher minimized\n"
+    "Exec=lgl-games-launcher --start-minimized\n"
     "TryExec=lgl-games-launcher\n"
     "Icon=lgl-games-launcher\n"
     "Terminal=false\n"
     "NoDisplay=true\n"
     "StartupNotify=false\n";
+constexpr const char* kExec = "lgl-games-launcher --start-minimized";
+constexpr const char* kLegacyExec = "lgl-games-launcher --start-in-tray";
 
 void set_error(std::string* error, const std::string& operation) {
   if (error != nullptr) {
@@ -49,37 +52,46 @@ bool write_all(int fd, const char* data, std::size_t size) {
   return true;
 }
 
-} // namespace
+enum class EntryKind { Missing, Current, Legacy, Foreign, Symlink };
 
-Autostart::Autostart() : Autostart(Glib::get_user_config_dir()) {}
-
-Autostart::Autostart(std::filesystem::path config_root)
-    : m_path(std::move(config_root) / "autostart" / kFilename) {}
-
-const char* Autostart::desktop_entry() { return kDesktopEntry; }
-
-bool Autostart::enabled() const {
+EntryKind inspect(const std::filesystem::path& path) {
   std::error_code error;
-  if (!std::filesystem::is_regular_file(m_path, error) ||
-      std::filesystem::is_symlink(m_path, error)) {
-    return false;
+  const auto status = std::filesystem::symlink_status(path, error);
+  if (error == std::errc::no_such_file_or_directory ||
+      status.type() == std::filesystem::file_type::not_found) {
+    return EntryKind::Missing;
   }
-  std::ifstream input(m_path, std::ios::binary);
-  const std::string contents((std::istreambuf_iterator<char>(input)),
-                             std::istreambuf_iterator<char>());
-  return input.good() || input.eof() ? contents == kDesktopEntry : false;
+  if (error) {
+    return EntryKind::Foreign;
+  }
+  if (status.type() == std::filesystem::file_type::symlink) {
+    return EntryKind::Symlink;
+  }
+  if (status.type() != std::filesystem::file_type::regular) {
+    return EntryKind::Foreign;
+  }
+  try {
+    auto key_file = Glib::KeyFile::create();
+    key_file->load_from_file(path.string());
+    if (key_file->get_string("Desktop Entry", "Type") != "Application" ||
+        key_file->get_string("Desktop Entry", "Name") != "LGL Games Launcher") {
+      return EntryKind::Foreign;
+    }
+    const std::string exec = key_file->get_string("Desktop Entry", "Exec");
+    if (exec == kExec) {
+      return EntryKind::Current;
+    }
+    if (exec == kLegacyExec) {
+      return EntryKind::Legacy;
+    }
+  } catch (const Glib::Error& error) {
+    (void)error;
+  }
+  return EntryKind::Foreign;
 }
 
-bool Autostart::set_enabled(bool enabled_value, std::string* error) const {
-  if (!enabled_value) {
-    if (::unlink(m_path.c_str()) == 0 || errno == ENOENT) {
-      return true;
-    }
-    set_error(error, "Could not remove autostart entry");
-    return false;
-  }
-
-  const std::filesystem::path directory = m_path.parent_path();
+bool install_entry(const std::filesystem::path& path, std::string* error) {
+  const std::filesystem::path directory = path.parent_path();
   std::error_code filesystem_error;
   const auto status = std::filesystem::symlink_status(directory, filesystem_error);
   if (filesystem_error && filesystem_error != std::errc::no_such_file_or_directory) {
@@ -100,7 +112,7 @@ bool Autostart::set_enabled(bool enabled_value, std::string* error) const {
     return false;
   }
 
-  std::string temporary = m_path.string() + ".tmp.XXXXXX";
+  std::string temporary = path.string() + ".tmp.XXXXXX";
   int fd = ::g_mkstemp_full(temporary.data(), O_RDWR | O_CLOEXEC, 0600);
   if (fd < 0) {
     set_error(error, "Could not create temporary autostart entry");
@@ -118,7 +130,7 @@ bool Autostart::set_enabled(bool enabled_value, std::string* error) const {
     ::unlink(temporary.c_str());
     return false;
   }
-  if (::rename(temporary.c_str(), m_path.c_str()) != 0) {
+  if (::rename(temporary.c_str(), path.c_str()) != 0) {
     set_error(error, "Could not install autostart entry");
     ::unlink(temporary.c_str());
     return false;
@@ -135,6 +147,65 @@ bool Autostart::set_enabled(bool enabled_value, std::string* error) const {
   }
   ::close(directory_fd);
   return true;
+}
+
+} // namespace
+
+Autostart::Autostart() : Autostart(Glib::get_user_config_dir()) {}
+
+Autostart::Autostart(const std::filesystem::path& config_root)
+    : m_path(config_root / "autostart" / kFilename) {}
+
+const char* Autostart::desktop_entry() { return kDesktopEntry; }
+
+bool Autostart::enabled() const {
+  return inspect(m_path) == EntryKind::Current;
+}
+
+bool Autostart::set_enabled(bool enabled_value, std::string* error) const {
+  if (!enabled_value) {
+    const EntryKind kind = inspect(m_path);
+    if (kind == EntryKind::Missing) {
+      return true;
+    }
+    if (kind != EntryKind::Current) {
+      if (error != nullptr) {
+        *error = "Autostart entry is not owned by LGL and was left unchanged";
+      }
+      return false;
+    }
+    if (::unlink(m_path.c_str()) == 0 || errno == ENOENT) {
+      return true;
+    }
+    set_error(error, "Could not remove autostart entry");
+    return false;
+  }
+
+  const EntryKind kind = inspect(m_path);
+  if (kind == EntryKind::Current) {
+    return true;
+  }
+  if (kind != EntryKind::Missing) {
+    if (error != nullptr) {
+      *error = "A conflicting autostart entry already exists and was left unchanged";
+    }
+    return false;
+  }
+  return install_entry(m_path, error);
+}
+
+bool Autostart::migrate_legacy(std::string* error) const {
+  const EntryKind kind = inspect(m_path);
+  if (kind == EntryKind::Current || kind == EntryKind::Missing) {
+    return true;
+  }
+  if (kind != EntryKind::Legacy) {
+    if (error != nullptr) {
+      *error = "Legacy autostart entry is not safely identifiable and was left unchanged";
+    }
+    return false;
+  }
+  return install_entry(m_path, error);
 }
 
 } // namespace gameslauncher

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.1] — 2026-11-25
+
+### Changed
+
+- Replaced windowless tray startup with an app-managed login option that creates and
+  minimizes the normal application window.
+- Rebuilt controller navigation around queued SDL events, dominant-axis stick hysteresis,
+  bounded repeat and explicit popup, modal and page focus scopes.
+
 ## [0.4.0] — 2026-11-25
 
 ### Added

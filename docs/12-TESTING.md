@@ -323,7 +323,8 @@ Record the exact versions in the release notes.
 ### Current focused coverage
 
 The current focused implementation registers `test-autostart` and `test-controller`.
-Autostart tests inject a temporary config root and verify exact content, mode, source-of-truth
-state and removal without touching the user's XDG config. Controller tests cover dead-zone
-mapping, bounded repeat and pure focus geometry. Real watcher restart, hotplug and GTK focus
-handoff remain release-gate manual tests because they require a desktop session and hardware.
+Autostart tests inject a temporary config root and verify generated content, semantic manual
+entries, conflicts, symlinks, legacy migration, mode and removal without touching the user's
+XDG config. Controller tests cover queued button transitions, hotplug state, dominant-axis
+hysteresis, D-pad arbitration, reconnect, repeat reset, pure focus geometry and responsive grid
+navigation. Real SDL hardware and GTK/KineticWE focus handoff remain release-gate manual tests.

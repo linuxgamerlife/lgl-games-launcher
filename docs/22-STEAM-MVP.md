@@ -2,7 +2,7 @@
 
 This document overrides the broader roadmap for the first implementation.
 
-**Scope:** Steam only, plus the approved desktop tray/autostart and controller-navigation
+**Scope:** Steam only, plus the approved minimized-login autostart and controller-navigation
 slice. Feature areas **1 Game discovery**, **2 Library and organisation**,
 **3 Game details and metadata**, **4 Launching**. Everything else is deferred, even if already
 documented.

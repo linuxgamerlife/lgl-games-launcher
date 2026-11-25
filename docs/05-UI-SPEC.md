@@ -81,10 +81,11 @@ Two modes, switched at runtime and persisted as `[window] systemTitleBar`:
 A `Gtk::MenuButton` with `open-menu-symbolic`, tooltip `Main menu`, `set_primary(true)`.
 
 The window section includes **Preferences…** beside **Use System Title Bar**. The modal,
-transient Preferences dialog contains a Startup group with **Start in tray on login**. The
-switch reflects the app-owned desktop file, changes only through the autostart helper, and
-returns to the exact file state after a failure while showing the error inline. Start opens
-the same menu for controller users.
+transient Preferences dialog contains a Startup group with **Start minimized on login**. The
+switch reflects a semantically matching fixed app desktop file, changes only through the
+autostart helper, and returns to the actual file state after a failure while showing the error
+inline. Conflicting entries and symlinks are left unchanged. Start opens the same menu for
+controller users.
 
 Sections, in order:
 

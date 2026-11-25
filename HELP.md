@@ -88,21 +88,26 @@ the session, the cache and the owned entries.
 
 ## Desktop integration
 
-### Tray startup
+### Minimized startup
 
-Open the main menu, choose **Preferences…**, then enable **Start in tray on login** to create
-the user-owned XDG autostart entry. A login launch stays in the tray without opening or
-focusing a window.
-Activate the tray icon to open LGL. If the desktop has no StatusNotifier watcher, the login
-launch exits silently. Closing the window hides it only while the tray item is available;
-**Quit** always exits. Disable the preference to remove only LGL's autostart entry.
+Open the main menu, choose **Preferences…**, then enable **Start minimized on login** to create
+the app-managed XDG autostart entry. A login launch creates the ordinary LGL window and asks
+the desktop to minimize it as soon as it is mapped. It remains visible as a running application
+in the dock and window switcher. Closing the window exits normally; **Quit** always exits.
+Disable the preference to remove a semantically matching LGL entry. Conflicting custom entries
+and symlinks are never overwritten or removed.
 
 ### Controller navigation
 
 SDL 3 gamepads are detected while LGL is running. Use the D-pad or left stick to move focus,
-A/South to activate, B/East to go back, shoulder buttons for history, and Start for the main
-menu. Keyboard and pointer input continue to work normally. Guide, Home and Capture buttons
-are intentionally ignored.
+A/South to activate, toggle or confirm, B/East to dismiss the active popup/modal or go back,
+LB/RB for history where available, and Start for the main menu. Active popups and dialogs keep
+controller focus away from the background. Controller prompts and a high-contrast focus ring
+appear after controller input and disappear on keyboard or pointer input.
+
+Text entry, including search and embedded WebKit sign-in pages, requires a keyboard in this
+phase. On-screen keyboard integration, remapping, Guide-button actions and multi-controller
+ownership are roadmap items.
 
 ## About
 

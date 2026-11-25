@@ -53,11 +53,28 @@ GtkWidget* GamepadNavigation::open_popover(GtkWidget* surface) const {
   return nullptr;
 }
 
+GtkWidget* GamepadNavigation::focus_scope(GtkWidget* focused) const {
+  for (GtkWidget* widget = focused; widget != nullptr;
+       widget = gtk_widget_get_parent(widget)) {
+    if (gtk_widget_has_css_class(widget, "controller-scope")) {
+      return widget;
+    }
+  }
+  return nullptr;
+}
+
 void GamepadNavigation::move(ControllerAction direction) {
   GtkWidget* surface = active_surface();
   GtkWidget* scope = open_popover(surface);
   if (scope == nullptr) {
-    scope = surface;
+    GtkRoot* surface_root =
+        surface != nullptr ? gtk_widget_get_root(surface) : nullptr;
+    GtkWidget* surface_focus =
+        surface_root != nullptr ? gtk_root_get_focus(surface_root) : nullptr;
+    scope = focus_scope(surface_focus);
+    if (scope == nullptr) {
+      scope = surface;
+    }
   }
   GtkRoot* root = scope != nullptr ? gtk_widget_get_root(scope) : nullptr;
   GtkWidget* focused = root != nullptr ? gtk_root_get_focus(root) : nullptr;
@@ -123,6 +140,18 @@ void GamepadNavigation::handle(ControllerAction action) {
           break;
         }
         if (focused != nullptr) {
+          m_popup_opener = focused;
+          if (GTK_IS_SWITCH(focused)) {
+            gtk_switch_set_active(GTK_SWITCH(focused),
+                                  !gtk_switch_get_active(GTK_SWITCH(focused)));
+            break;
+          }
+          if (GTK_IS_CHECK_BUTTON(focused)) {
+            gtk_check_button_set_active(
+                GTK_CHECK_BUTTON(focused),
+                !gtk_check_button_get_active(GTK_CHECK_BUTTON(focused)));
+            break;
+          }
           gtk_widget_activate(focused);
           if (GtkWidget* opened = open_popover(surface)) {
             GtkWidget* popup_focus = gtk_root_get_focus(root);
@@ -145,14 +174,12 @@ void GamepadNavigation::handle(ControllerAction action) {
     case ControllerAction::Back: {
       GtkWidget* surface = active_surface();
       if (GtkWidget* popover = open_popover(surface)) {
-        GtkWidget* opener = gtk_widget_get_parent(popover);
-        while (opener != nullptr && !gtk_widget_get_focusable(opener)) {
-          opener = gtk_widget_get_parent(opener);
-        }
         gtk_popover_popdown(GTK_POPOVER(popover));
-        if (opener != nullptr) {
-          gtk_widget_grab_focus(opener);
+        if (m_popup_opener != nullptr &&
+            gtk_widget_get_mapped(m_popup_opener)) {
+          gtk_widget_grab_focus(m_popup_opener);
         }
+        m_popup_opener = nullptr;
         break;
       }
       if (surface != nullptr && GTK_IS_WINDOW(surface) &&
