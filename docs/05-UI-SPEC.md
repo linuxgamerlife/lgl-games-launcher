@@ -336,6 +336,7 @@ the toolkit's own radius.
 | Ctrl+R | Refresh all sources | library |
 | Ctrl+F | Focus search | library |
 | Ctrl+D | Settings | all |
+| Ctrl+W | Close Preferences or About | dialogs |
 | Ctrl+M | Toggle reduced motion | all |
 | Ctrl+O | Add ROM folder… | library |
 | Ctrl+Shift+S | Save backup… | library/details |

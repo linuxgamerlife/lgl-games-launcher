@@ -113,6 +113,9 @@ private:
   void set_tags(const std::string& app_id, const std::string& tags);
   void update_game_flags(const std::string& app_id, const GameFlags& flags);
   void show_about();
+  void close_dialog();
+  void remember_dialog_opener(GWeakRef& opener);
+  void on_dialog_hidden(GWeakRef& opener);
   void update_dark_class();
   void set_controller_input(bool active);
   [[nodiscard]] Game* find_game(const std::string& app_id);
@@ -138,10 +141,17 @@ private:
   DetailsView m_details;
   WindowOptions m_options;
   std::unique_ptr<Gtk::AboutDialog> m_about;
+  std::unique_ptr<Gtk::Button> m_about_close;
   std::unique_ptr<Gtk::Dialog> m_preferences;
+  std::unique_ptr<Gtk::HeaderBar> m_preferences_header;
+  std::unique_ptr<Gtk::Button> m_preferences_close;
   GtkWidget* m_autostart_switch = nullptr;
   GtkWidget* m_preferences_error = nullptr;
   bool m_syncing_autostart_switch = false;
+  GWeakRef m_about_opener;
+  GWeakRef m_preferences_opener;
+  sigc::connection m_about_unmap;
+  sigc::connection m_preferences_unmap;
   std::vector<std::string> m_history{"library"};
   std::size_t m_history_pos = 0;
 

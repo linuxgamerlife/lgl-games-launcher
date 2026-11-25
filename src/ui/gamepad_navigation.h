@@ -84,6 +84,9 @@ public:
   void set_details_page(const std::string& app_id);
   void set_pointer_input();
   void focus_search();
+  // Called when a registered modal closes outside the controller path so
+  // scopes and focus are restored without waiting for the next action.
+  void modal_closed();
 
   [[nodiscard]] NavigationScope scope() const;
   [[nodiscard]] InputMode input_mode() const { return m_input_mode; }

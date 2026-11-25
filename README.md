@@ -48,7 +48,7 @@ is Epic, which you enable explicitly. No telemetry and no background recording.
   window and minimizes it.
 - No account requirement for Steam/Faugus browsing, no telemetry and no background recording.
 
-The current package release is **0.4.2-4**.
+The current package release is **0.4.2-1**.
 
 ---
 
@@ -62,7 +62,7 @@ sudo dnf install lgl-games-launcher
 ```
 
 Launch **LGL Games Launcher** from the application menu. The current package release is
-**0.4.2-4**.
+**0.4.2-1**.
 
 ---
 
@@ -152,7 +152,8 @@ action map (buttons, trigger axes, stick clicks and unmapped extras), queued tra
 hotplug state, hysteresis, bounded repeat, grid navigation, and an Xvfb suite that drives the
 real window hierarchy: scopes and transitions at several column counts, virtualized
 scrolling, resize/filter focus retention, search, paging, menu toggle, dropdowns, switches,
-sliders, modal focus trapping and input-mode handoff.
+sliders, modal focus trapping, dialog close accessibility, the About version and input-mode
+handoff.
 
 ---
 

@@ -13,6 +13,7 @@
 
 #include <adwaita.h>
 #include <giomm/menu.h>
+#include <giomm/simpleactiongroup.h>
 #include <glibmm/main.h>
 #include <glibmm/miscutils.h>
 #include <gtkmm/gestureclick.h>
@@ -28,6 +29,21 @@ namespace {
 constexpr const char* kIconResource =
     "/com/linuxgamerlife/gameslauncher/icons/lgl-games-launcher.png";
 
+void set_accessible_label(Gtk::Widget& widget, const char* label) {
+  gtk_accessible_update_property(GTK_ACCESSIBLE(widget.gobj()),
+                                 GTK_ACCESSIBLE_PROPERTY_LABEL, label, -1);
+}
+
+GtkWidget* peek_weak(GWeakRef& reference) {
+  auto* object = G_OBJECT(g_weak_ref_get(&reference));
+  if (object == nullptr) {
+    return nullptr;
+  }
+  GtkWidget* widget = GTK_IS_WIDGET(object) ? GTK_WIDGET(object) : nullptr;
+  g_object_unref(object);
+  return widget;
+}
+
 } // namespace
 
 Window::Window(const Glib::RefPtr<Gtk::Application>& application,
@@ -35,6 +51,8 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
     : Gtk::ApplicationWindow(application),
       m_options(std::move(options)),
       m_gamepad_navigation(*this, m_library, m_details) {
+  g_weak_ref_init(&m_about_opener, nullptr);
+  g_weak_ref_init(&m_preferences_opener, nullptr);
   set_title("LGL Games Launcher");
   set_default_size(m_settings.window_width(), m_settings.window_height());
   set_size_request(640, 420);
@@ -350,6 +368,10 @@ Window::~Window() {
   m_epic_connection.disconnect();
   m_ubisoft_connection.disconnect();
   m_controller_connection.disconnect();
+  m_about_unmap.disconnect();
+  m_preferences_unmap.disconnect();
+  g_weak_ref_clear(&m_about_opener);
+  g_weak_ref_clear(&m_preferences_opener);
   if (m_dark_handler != 0) {
     auto* manager = adw_style_manager_get_default();
     if (manager != nullptr) {
@@ -417,6 +439,8 @@ void Window::build_header() {
   add_action("search", [this] { m_gamepad_navigation.focus_search(); });
   add_action("about", [this] { show_about(); });
   add_action("preferences", [this] { show_preferences(); });
+  add_action("close-preferences", [this] { close_dialog(); });
+  add_action("close-about", [this] { close_dialog(); });
   add_action("connections", [this] { show_connections(); });
   add_action("back", [this] { go_back(); });
   add_action("forward", [this] { go_forward(); });
@@ -436,12 +460,19 @@ void Window::build_header() {
     application->set_accel_for_action("win.search", "<Control>f");
     application->set_accel_for_action("win.system-title-bar", "<Control><Shift>m");
     application->set_accel_for_action("win.home", "<Control>h");
+    application->set_accel_for_action("win.preferences", "<Control>d");
+    application->set_accel_for_action("win.close-preferences", "<Control>w");
     application->set_accel_for_action("win.back", "<Alt>Left");
     application->set_accel_for_action("win.forward", "<Alt>Right");
   }
 }
 
 void Window::show_preferences() {
+  if (m_preferences && m_preferences->get_visible()) {
+    m_preferences->present();
+    return;
+  }
+  remember_dialog_opener(m_preferences_opener);
   if (!m_preferences) {
     m_preferences = std::make_unique<Gtk::Dialog>();
     m_preferences->set_title("Preferences");
@@ -450,6 +481,26 @@ void Window::show_preferences() {
     m_preferences->set_modal(true);
     m_preferences->set_default_size(480, -1);
     m_preferences->set_hide_on_close(true);
+    if (auto application = get_application()) {
+      m_preferences->set_application(application);
+    }
+
+    m_preferences_header = std::make_unique<Gtk::HeaderBar>();
+    m_preferences_header->set_show_title_buttons(false);
+    m_preferences_close = std::make_unique<Gtk::Button>();
+    m_preferences_close->set_icon_name("window-close-symbolic");
+    m_preferences_close->set_tooltip_text("Close Preferences (Ctrl+W)");
+    m_preferences_close->set_focusable(true);
+    m_preferences_close->set_action_name("win.close-preferences");
+    set_accessible_label(*m_preferences_close, "Close Preferences");
+    m_preferences_header->pack_end(*m_preferences_close);
+    m_preferences->set_titlebar(*m_preferences_header);
+
+    // Dialog windows are not children of the main window, so the close action
+    // must also live in the dialog's own action group for the button and keys.
+    auto actions = Gio::SimpleActionGroup::create();
+    actions->add_action("close-preferences", sigc::mem_fun(*this, &Window::close_dialog));
+    m_preferences->insert_action_group("win", actions);
 
     GtkWidget* page = adw_preferences_page_new();
     GtkWidget* group = adw_preferences_group_new();
@@ -500,6 +551,8 @@ void Window::show_preferences() {
           }
         }),
         this);
+    m_preferences_unmap = m_preferences->signal_unmap().connect(
+        [this] { on_dialog_hidden(m_preferences_opener); });
   }
 
   const bool enabled = Autostart().enabled();
@@ -1724,6 +1777,11 @@ void Window::update_ubisoft_status() {
 }
 
 void Window::show_about() {
+  if (m_about && m_about->get_visible()) {
+    m_about->present();
+    return;
+  }
+  remember_dialog_opener(m_about_opener);
   if (!m_about) {
     m_about = std::make_unique<Gtk::AboutDialog>();
     m_about->set_program_name("LGL Games Launcher");
@@ -1737,8 +1795,57 @@ void Window::show_about() {
     m_about->set_transient_for(*this);
     m_about->set_modal(true);
     m_about->set_hide_on_close(true);
+    if (auto application = get_application()) {
+      m_about->set_application(application);
+    }
+    auto actions = Gio::SimpleActionGroup::create();
+    actions->add_action("close-about", sigc::mem_fun(*this, &Window::close_dialog));
+    actions->add_action("close-preferences", sigc::mem_fun(*this, &Window::close_dialog));
+    m_about->insert_action_group("win", actions);
+    if (auto* header = dynamic_cast<Gtk::HeaderBar*>(m_about->get_titlebar())) {
+      header->set_show_title_buttons(false);
+      m_about_close = std::make_unique<Gtk::Button>();
+      m_about_close->set_icon_name("window-close-symbolic");
+      m_about_close->set_tooltip_text("Close About (Ctrl+W)");
+      m_about_close->set_focusable(true);
+      m_about_close->set_action_name("win.close-about");
+      set_accessible_label(*m_about_close, "Close About");
+      header->pack_end(*m_about_close);
+    }
+    m_about_unmap = m_about->signal_unmap().connect(
+        [this] { on_dialog_hidden(m_about_opener); });
   }
   m_about->present();
+}
+
+void Window::close_dialog() {
+  if (m_preferences && m_preferences->get_visible()) {
+    m_preferences->close();
+    return;
+  }
+  if (m_about && m_about->get_visible()) {
+    m_about->close();
+  }
+}
+
+void Window::remember_dialog_opener(GWeakRef& opener) {
+  GtkWidget* focus = gtk_root_get_focus(GTK_ROOT(gobj()));
+  g_weak_ref_set(&opener, focus != nullptr ? G_OBJECT(focus) : nullptr);
+}
+
+// GTK dismisses Escape through the window close path, so focus and controller
+// scope must be restored here instead of waiting for the next controller press.
+void Window::on_dialog_hidden(GWeakRef& opener) {
+  m_gamepad_navigation.modal_closed();
+  if (m_gamepad_navigation.input_mode() != InputMode::Pointer) {
+    return;
+  }
+  GtkWidget* focus = peek_weak(opener);
+  if (focus != nullptr && gtk_widget_get_mapped(focus)) {
+    gtk_widget_grab_focus(focus);
+  } else if (m_menu_button.get_mapped()) {
+    m_menu_button.grab_focus();
+  }
 }
 
 void Window::update_dark_class() {

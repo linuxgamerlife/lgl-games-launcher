@@ -29,7 +29,8 @@
   <releases>
     <release version="0.4.2" date="2026-11-25">
       <description>
-        <p>Controller navigation rebuilt around semantic Header, Filters, Grid, Details, Popup and Modal scopes, with new X, Y, page, filter, Home and Details actions.</p>
+        <p>Controller navigation rebuilt around semantic Header, Filters, Grid, Details, Popup and Modal scopes, with the full X, Y, page, filter, Home and Details action set, reliable SDL event pumping and gamepad diagnostics.</p>
+        <p>Minimized login startup now uses the normal window without a tray, and Preferences and About have a visible keyboard-focusable Close button with deterministic focus restoration.</p>
       </description>
     </release>
     <release version="0.4.1" date="2026-11-25">

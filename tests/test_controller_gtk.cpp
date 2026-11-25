@@ -133,6 +133,35 @@ GtkWidget* focused_widget(GtkWidget* root) {
   return gtk_root != nullptr ? gtk_root_get_focus(gtk_root) : nullptr;
 }
 
+bool has_accel(const char* action, const char* accel) {
+  const auto accels = application->get_accels_for_action(action);
+  return std::any_of(accels.begin(), accels.end(),
+                     [accel](const Glib::ustring& value) { return value == accel; });
+}
+
+GtkWidget* find_mapped_button_icon(GtkWidget* root, const char* icon) {
+  if (root == nullptr || !gtk_widget_get_mapped(root)) {
+    return nullptr;
+  }
+  if (GTK_IS_BUTTON(root) &&
+      g_strcmp0(gtk_button_get_icon_name(GTK_BUTTON(root)), icon) == 0) {
+    return root;
+  }
+  for (GtkWidget* child = gtk_widget_get_first_child(root); child != nullptr;
+       child = gtk_widget_get_next_sibling(child)) {
+    if (GtkWidget* found = find_mapped_button_icon(child, icon)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+// GtkWindow binds Escape to its close action, so this exercises the same
+// dismissal path as the key without a private GDK event constructor.
+void dismiss_with_escape(GtkWidget* dialog) {
+  g_assert_true(gtk_widget_activate_action(dialog, "window.close", nullptr));
+}
+
 GtkWidget* find_widget_type(GtkWidget* root, GType type) {
   if (root == nullptr) {
     return nullptr;
@@ -988,6 +1017,161 @@ void test_preferences_switch_row_in_modal() {
   assert_grid_focus(window);
 }
 
+void test_preferences_close_affordance() {
+  Fixture fixture(games(20));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  fixture.wake();
+
+  g_assert_true(has_accel("win.preferences", "<Control>d"));
+  g_assert_true(has_accel("win.close-preferences", "<Control>w"));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.preferences", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  GtkWidget* modal = mapped_modal_window();
+  g_assert_nonnull(modal);
+  g_assert_true(gtk_window_get_application(GTK_WINDOW(modal)) == application->gobj());
+  GtkWidget* titlebar = gtk_window_get_titlebar(GTK_WINDOW(modal));
+  g_assert_nonnull(titlebar);
+  g_assert_true(GTK_IS_HEADER_BAR(titlebar));
+  GtkWidget* close = find_mapped_button_icon(titlebar, "window-close-symbolic");
+  g_assert_nonnull(close);
+  g_assert_true(gtk_widget_get_focusable(close));
+  g_assert_true(gtk_widget_get_can_focus(close));
+  const char* tooltip = gtk_widget_get_tooltip_text(close);
+  g_assert_nonnull(tooltip);
+  g_assert_nonnull(g_strstr_len(tooltip, -1, "Close Preferences"));
+
+  // The close button is part of the modal focus ring, not just a pointer target.
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Modal);
+  window.handle_controller_action(ControllerAction::Up);
+  settle();
+  g_assert_true(nav.focused_control() == close);
+
+  g_assert_true(gtk_widget_activate(close));
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.preferences", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  modal = mapped_modal_window();
+  dismiss_with_escape(modal);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.preferences", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  modal = mapped_modal_window();
+  gtk_widget_activate_action(modal, "win.close-preferences", nullptr);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+}
+
+void test_preferences_escape_restores_scope_and_focus() {
+  Fixture fixture(games(20));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  fixture.wake();
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  const std::string selected = nav.selected_game_id();
+  g_assert_false(selected.empty());
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.preferences", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Modal);
+
+  GtkWidget* modal = mapped_modal_window();
+  dismiss_with_escape(modal);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  // No controller press after dismissal: the scope and focus are already back.
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_cmpstr(nav.selected_game_id().c_str(), ==, selected.c_str());
+  assert_grid_focus(window);
+}
+
+void test_dialog_close_restores_pointer_opener() {
+  Fixture fixture(games(20));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  fixture.wake();
+  nav.set_pointer_input();
+  settle();
+
+  GtkWidget* menu_button =
+      find_widget_type(GTK_WIDGET(window.gobj()), GTK_TYPE_MENU_BUTTON);
+  g_assert_nonnull(menu_button);
+  gtk_widget_grab_focus(menu_button);
+  settle();
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.preferences", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  GtkWidget* modal = mapped_modal_window();
+  dismiss_with_escape(modal);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  GtkWidget* focused = focused_widget(GTK_WIDGET(window.gobj()));
+  g_assert_nonnull(focused);
+  g_assert_true(focused == menu_button ||
+                gtk_widget_is_ancestor(focused, menu_button));
+}
+
+void test_about_close_affordance_and_version() {
+  Fixture fixture(games(20));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  fixture.wake();
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.about", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  GtkWidget* modal = mapped_modal_window();
+  g_assert_nonnull(modal);
+  g_assert_true(GTK_IS_ABOUT_DIALOG(modal));
+  g_assert_true(gtk_window_get_application(GTK_WINDOW(modal)) == application->gobj());
+  const char* version = gtk_about_dialog_get_version(GTK_ABOUT_DIALOG(modal));
+  g_assert_nonnull(version);
+  g_assert_cmpstr(version, ==, "0.4.2");
+  GtkWidget* titlebar = gtk_window_get_titlebar(GTK_WINDOW(modal));
+  g_assert_nonnull(titlebar);
+  g_assert_true(GTK_IS_HEADER_BAR(titlebar));
+  GtkWidget* close = find_mapped_button_icon(titlebar, "window-close-symbolic");
+  g_assert_nonnull(close);
+  g_assert_true(gtk_widget_get_focusable(close));
+  g_assert_true(gtk_widget_get_can_focus(close));
+  const char* tooltip = gtk_widget_get_tooltip_text(close);
+  g_assert_nonnull(tooltip);
+  g_assert_nonnull(g_strstr_len(tooltip, -1, "Close About"));
+
+  g_assert_true(gtk_widget_activate(close));
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.about", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  modal = mapped_modal_window();
+  gtk_widget_activate_action(modal, "win.close-preferences", nullptr);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.about", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  modal = mapped_modal_window();
+  dismiss_with_escape(modal);
+  g_assert_true(wait_until([modal] { return !gtk_widget_get_visible(modal); }));
+
+  gtk_widget_activate_action(GTK_WIDGET(window.gobj()), "win.about", nullptr);
+  g_assert_true(wait_until([] { return mapped_modal_window() != nullptr; }));
+  const std::string selected = nav.selected_game_id();
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Modal);
+  window.handle_controller_action(ControllerAction::Back);
+  g_assert_true(wait_until([] { return mapped_modal_window() == nullptr; }));
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_cmpstr(nav.selected_game_id().c_str(), ==, selected.c_str());
+  assert_grid_focus(window);
+}
+
 void test_input_mode_handoff() {
   Fixture fixture(games(40));
   Window& window = fixture.w();
@@ -1063,6 +1247,14 @@ int main(int argc, char** argv) {
                   test_modal_traps_focus_and_cancel_is_safe);
   g_test_add_func("/controller-window/preferences",
                   test_preferences_switch_row_in_modal);
+  g_test_add_func("/controller-window/preferences-close",
+                  test_preferences_close_affordance);
+  g_test_add_func("/controller-window/preferences-escape-focus",
+                  test_preferences_escape_restores_scope_and_focus);
+  g_test_add_func("/controller-window/dialog-pointer-opener",
+                  test_dialog_close_restores_pointer_opener);
+  g_test_add_func("/controller-window/about-close",
+                  test_about_close_affordance_and_version);
   g_test_add_func("/controller-window/input-handoff", test_input_mode_handoff);
 
   const int status = g_test_run();

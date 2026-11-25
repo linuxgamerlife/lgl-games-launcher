@@ -4,46 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
-## [0.4.2-4] - 2026-11-25
-
-### Fixed
-
-- Controller input now pumps SDL events before draining the queue, so input from real
-  HIDAPI hardware is generated instead of only stale queued events being read.
-
-### Added
-
-- A one-time log warning when a gamepad stays open but sends no button or axis events
-  within five seconds, naming SDL event pumping and Steam Input as likely causes.
-
-## [0.4.2-3] - 2026-11-25
-
-### Fixed
-
-- The first D-pad or stick direction that enters controller mode now moves focus immediately
-  instead of being discarded, while still applying exactly one movement.
-- B now leaves the library grid through history, closes popups and dialogs, leaves Details,
-  and exits Search consistently. Grid Back at the library root is a defined no-op.
-- Directional actions report Unhandled or Boundary when nothing moved, so scope transfers and
-  fallbacks are no longer blocked by silently consumed input.
-- A focused widget that is rebuilt away no longer leaves a raw pointer in controller focus;
-  focus is tracked through a weak reference.
-- The details paging suite fixture is deterministic in a full one-run test invocation.
-
-### Added
-
-- A one-line SDL gamepad startup summary with detected, opened and failed counts plus the SDL
-  error detail.
-- A non-modal, non-sticky notice when no controller is detected or every detected controller
-  fails to open, pointing at Steam Input and device permissions.
-
-## [0.4.2-2] - 2026-11-25
+## [0.4.2-1] - 2026-11-25
 
 ### Changed
 
 - Rebuilt controller navigation around explicit Header, Filters, Grid, Details, Popup and
   Modal scopes instead of CSS-class scope routing. The production window hierarchy is now the
   test path under Xvfb.
+- B now leaves the library grid through history, closes popups and dialogs, leaves Details and
+  exits Search consistently. Directional actions report Unhandled or Boundary truthfully.
+- Replaced windowless tray startup with an app-managed login option that creates and minimizes
+  the normal application window.
+- Preferences and About now use a visible, keyboard-focusable Close button with an accessible
+  label and tooltip, and return controller scope and focus as soon as either dialog hides, not
+  on the next controller press.
 
 ### Added
 
@@ -52,24 +26,32 @@ versioning once implementation starts.
   mappings and trigger press/release thresholds. Guide, the right stick and misc controls
   remain unmapped.
 - Controller navigation for dropdown current value, commit and cancel; slider normal and large
-  steps; modal focus trapping with a safe B close; and focus restoration when leaving popups,
-  dialogs and the details page.
-- Grid focus now follows the GTK list-item owner through virtualization, scrolling, resizing,
-  filtering and model edits, and returns to the exact game tile from Details.
-
-Automated coverage only: this candidate is verified with CTest and sanitizer runs under
-Xvfb. Physical controller and KineticWE session checks remain manual release-gate work.
-
-## [0.4.2] - 2026-11-25
+  steps; modal focus trapping with a safe B close; header bar controls reachable in modal
+  dialogs; and focus restoration when leaving popups, dialogs and the details page.
+- Ctrl+D opens Preferences and Ctrl+W closes it, with Escape still dismissing either dialog.
+- A one-line SDL gamepad startup summary and a non-blocking notice when no controller opens or
+  every detected controller fails to open.
 
 ### Fixed
 
-- Kept grid selection and native list-item focus synchronized while scrolling, resizing,
+- Controller input pumps SDL events before draining the queue, so input from real HIDAPI
+  hardware is generated instead of only stale queued events being read. A one-time log warning
+  appears when a gamepad stays open without button or axis input.
+- The first D-pad or stick direction that enters controller mode now moves focus immediately
+  instead of being discarded, while still applying exactly one movement.
+- A focused widget that is rebuilt away no longer leaves a raw pointer in controller focus;
+  focus is tracked through a weak reference.
+- Grid selection and native list-item focus stay synchronized while scrolling, resizing,
   filtering and recycling virtualized cards.
-- Activated FlowBox-wrapped GTK and Adwaita check, toggle, switch, dropdown and button
-  controls through their semantic control.
+- Activated FlowBox-wrapped GTK and Adwaita check, toggle, switch, dropdown and button controls
+  through their semantic control.
 - Initialized popup focus immediately for Start, menu buttons and dropdowns so the first
   directional input moves from the current item instead of only establishing focus.
+- The details paging suite fixture is deterministic in a full one-run test invocation.
+
+Automated coverage only: this release is verified with CTest and sanitizer runs under Xvfb.
+The About dialog shows the version from the CMake project version (0.4.2). Physical controller
+and KineticWE session checks remain manual release-gate work.
 
 ## [0.4.1] — 2026-11-25
 

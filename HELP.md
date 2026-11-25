@@ -82,6 +82,9 @@ the session, the cache and the owned entries.
 | Shortcut | Action |
 |---|---|
 | `Ctrl+H` | Home: clear filters |
+| `Ctrl+D` | Open Preferences |
+| `Ctrl+W` | Close Preferences or About |
+| `Esc` | Close a dialog or menu |
 | `Ctrl+Q` | Quit |
 | `Alt+Left` | Back |
 | `Alt+Right` | Forward |
@@ -96,6 +99,9 @@ the desktop to minimize it as soon as it is mapped. It remains visible as a runn
 in the dock and window switcher. Closing the window exits normally; **Quit** always exits.
 Disable the preference to remove a semantically matching LGL entry. Conflicting custom entries
 and symlinks are never overwritten or removed.
+
+Preferences opens with `Ctrl+D`. The Preferences and About dialogs have a visible Close button;
+`Ctrl+W` or `Esc` closes them and returns focus to the control that opened them.
 
 ### Controller navigation
 

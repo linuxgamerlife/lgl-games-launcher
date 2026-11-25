@@ -39,6 +39,13 @@ bool collect_controls(GtkWidget* widget, std::vector<GtkWidget*>& controls) {
     return true;
   }
   bool found = false;
+  // A header bar is a window titlebar, not a regular child, so include it
+  // explicitly to keep its buttons reachable in modal dialogs.
+  if (GTK_IS_WINDOW(widget)) {
+    if (GtkWidget* titlebar = gtk_window_get_titlebar(GTK_WINDOW(widget))) {
+      found = collect_controls(titlebar, controls) || found;
+    }
+  }
   for (GtkWidget* child = gtk_widget_get_first_child(widget); child != nullptr;
        child = gtk_widget_get_next_sibling(child)) {
     found = collect_controls(child, controls) || found;
@@ -223,6 +230,12 @@ void GamepadNavigation::set_pointer_input() {
   apply_input_mode(InputMode::Pointer);
   m_library.controller_set_active(false);
   sync_transient_scopes();
+}
+
+void GamepadNavigation::modal_closed() {
+  if (modal_widget() != nullptr) {
+    leave_modal();
+  }
 }
 
 void GamepadNavigation::focus_current_context() {
@@ -446,9 +459,8 @@ void GamepadNavigation::sync_popup(GtkWidget* popover) {
 }
 
 void GamepadNavigation::sync_modal(GtkWindow* modal) {
-  if (m_scope == NavigationScope::Grid) {
-    sync_grid_cursor();
-  }
+  // Trust the logical grid cursor: presenting a modal can move the GTK
+  // selection, while the saved return target must stay on the opened tile.
   m_modal_return_scope = m_scope;
   m_modal_return_control = m_focus_control;
   m_modal_return_game = m_grid_game_id;
@@ -933,7 +945,11 @@ void GamepadNavigation::apply_transition(NavTransition transition) {
       if (modal != nullptr) {
         gtk_window_close(modal);
       }
-      leave_modal();
+      // The hide handler normally restores the scope; keep the direct path for
+      // windows that close asynchronously.
+      if (modal_widget() != nullptr) {
+        leave_modal();
+      }
       break;
     }
     case NavTransition::None:
