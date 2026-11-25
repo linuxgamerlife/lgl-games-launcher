@@ -322,9 +322,26 @@ Record the exact versions in the release notes.
 
 ### Current focused coverage
 
-The current focused implementation registers `test-autostart` and `test-controller`.
-Autostart tests inject a temporary config root and verify generated content, semantic manual
-entries, conflicts, symlinks, legacy migration, mode and removal without touching the user's
-XDG config. Controller tests cover queued button transitions, hotplug state, dominant-axis
-hysteresis, D-pad arbitration, reconnect, repeat reset, pure focus geometry and responsive grid
-navigation. Real SDL hardware and GTK/KineticWE focus handoff remain release-gate manual tests.
+The current focused implementation registers `test-autostart`, `test-controller` and
+`test-controller-gtk`. Autostart tests inject a temporary config root and verify generated
+content, semantic manual entries, conflicts, symlinks, legacy migration, mode and removal
+without touching the user's XDG config. `test-controller` covers the complete action map
+(face and shoulder buttons, stick clicks, trigger press/release thresholds, Guide and misc
+no-ops), queued transitions, hotplug state, dominant-axis hysteresis, D-pad arbitration,
+reconnect, bounded repeat, pure focus geometry and grid navigation.
+
+`test-controller-gtk` runs under Xvfb and constructs the real `Window`, including its
+registered Header, Filters, Grid and Details scopes, so it exercises the production controller
+path rather than a bare library widget. It uses temporary XDG directories and does not start
+background scanning, store sessions or Secret Service lookups. Cases cover:
+
+- Grid navigation and GTK list-item focus ownership at several column counts.
+- First-row and bottom boundaries, header/filter rows, virtualized scrolling.
+- Resize and filter changes retaining the selected game and focus.
+- A, X, R3, L3, Y search with B return, LT/RT paging, Start open/close.
+- Select/View filter focus, dropdown current value/commit/cancel.
+- Check boxes, toggle buttons and slider steps.
+- Modal focus trapping and a safe B close that never confirms the destructive default.
+- Keyboard/pointer to controller input-mode handoff.
+
+Real SDL hardware and KineticWE compositor behaviour remain release-gate manual tests.

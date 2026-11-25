@@ -29,7 +29,7 @@
   <releases>
     <release version="0.4.2" date="2026-11-25">
       <description>
-        <p>Reliable virtualized grid focus, semantic GTK control activation and immediate popup focus for controller navigation.</p>
+        <p>Controller navigation rebuilt around semantic Header, Filters, Grid, Details, Popup and Modal scopes, with new X, Y, page, filter, Home and Details actions.</p>
       </description>
     </release>
     <release version="0.4.1" date="2026-11-25">

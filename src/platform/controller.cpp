@@ -14,10 +14,55 @@ std::size_t index(ControllerAction action) {
   return static_cast<std::size_t>(action);
 }
 
+struct ButtonBinding {
+  SDL_GamepadButton button;
+  ControllerAction action = ControllerAction::Count;
+};
+
+// Guide, touchpad, paddles and other misc buttons are deliberately unmapped.
+constexpr ButtonBinding kButtonBindings[] = {
+    {SDL_GAMEPAD_BUTTON_SOUTH, ControllerAction::Activate},
+    {SDL_GAMEPAD_BUTTON_EAST, ControllerAction::Back},
+    {SDL_GAMEPAD_BUTTON_WEST, ControllerAction::Secondary},
+    {SDL_GAMEPAD_BUTTON_NORTH, ControllerAction::Search},
+    {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, ControllerAction::Previous},
+    {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, ControllerAction::Next},
+    {SDL_GAMEPAD_BUTTON_BACK, ControllerAction::Filters},
+    {SDL_GAMEPAD_BUTTON_START, ControllerAction::Menu},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK, ControllerAction::Home},
+    {SDL_GAMEPAD_BUTTON_RIGHT_STICK, ControllerAction::Details},
+};
+
+void apply_buttons(ControllerState& state,
+                   const std::array<bool, SDL_GAMEPAD_BUTTON_COUNT>& buttons) {
+  for (const ButtonBinding& binding : kButtonBindings) {
+    if (buttons[static_cast<std::size_t>(binding.button)]) {
+      state.pressed[index(binding.action)] = true;
+    }
+  }
+}
+
+// Triggers are axes, so they use press/release thresholds and never repeat.
+bool trigger_pressed(std::int16_t value, bool held) {
+  return value >=
+         (held ? ControllerMapper::kTriggerReleaseThreshold
+               : ControllerMapper::kTriggerPressThreshold);
+}
+
+void apply_triggers(ControllerState& state, std::int16_t left_trigger,
+                    std::int16_t right_trigger, bool left_held, bool right_held) {
+  state.pressed[index(ControllerAction::PageUp)] =
+      trigger_pressed(left_trigger, left_held);
+  state.pressed[index(ControllerAction::PageDown)] =
+      trigger_pressed(right_trigger, right_held);
+}
+
 } // namespace
 
-ControllerState ControllerMapper::map(std::int16_t x, std::int16_t y,
-                                      const std::array<bool, SDL_GAMEPAD_BUTTON_COUNT>& buttons) {
+ControllerState ControllerMapper::map(
+    std::int16_t x, std::int16_t y,
+    const std::array<bool, SDL_GAMEPAD_BUTTON_COUNT>& buttons,
+    std::int16_t left_trigger, std::int16_t right_trigger) {
   ControllerState state;
   ControllerAction direction = ControllerAction::Count;
   if (buttons[SDL_GAMEPAD_BUTTON_DPAD_UP]) {
@@ -39,13 +84,9 @@ ControllerState ControllerMapper::map(std::int16_t x, std::int16_t y,
   if (direction != ControllerAction::Count) {
     state.pressed[index(direction)] = true;
   }
-  state.pressed[index(ControllerAction::Activate)] = buttons[SDL_GAMEPAD_BUTTON_SOUTH];
-  state.pressed[index(ControllerAction::Back)] = buttons[SDL_GAMEPAD_BUTTON_EAST];
-  state.pressed[index(ControllerAction::Previous)] =
-      buttons[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER];
-  state.pressed[index(ControllerAction::Next)] =
-      buttons[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER];
-  state.pressed[index(ControllerAction::Menu)] = buttons[SDL_GAMEPAD_BUTTON_START];
+  apply_buttons(state, buttons);
+  apply_triggers(state, std::max<std::int16_t>(left_trigger, 0),
+                 std::max<std::int16_t>(right_trigger, 0), false, false);
   return state;
 }
 
@@ -55,6 +96,8 @@ void ControllerMapper::disconnect(SDL_JoystickID id) {
   m_devices.erase(id);
   if (m_devices.empty()) {
     m_stick_direction = ControllerAction::Count;
+    m_left_trigger_held = false;
+    m_right_trigger_held = false;
   }
 }
 
@@ -72,6 +115,10 @@ void ControllerMapper::axis(SDL_JoystickID id, SDL_GamepadAxis axis_value,
     device.x = value;
   } else if (axis_value == SDL_GAMEPAD_AXIS_LEFTY) {
     device.y = value;
+  } else if (axis_value == SDL_GAMEPAD_AXIS_LEFT_TRIGGER) {
+    device.left_trigger = value;
+  } else if (axis_value == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+    device.right_trigger = value;
   }
 }
 
@@ -80,6 +127,8 @@ ControllerState ControllerMapper::combined_state() {
   std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> buttons{};
   int strongest_x = 0;
   int strongest_y = 0;
+  int left_trigger = 0;
+  int right_trigger = 0;
   for (const auto& [id, device] : m_devices) {
     (void)id;
     for (std::size_t i = 0; i < buttons.size(); ++i) {
@@ -91,6 +140,8 @@ ControllerState ControllerMapper::combined_state() {
     if (std::abs(static_cast<int>(device.y)) > std::abs(strongest_y)) {
       strongest_y = device.y;
     }
+    left_trigger = std::max(left_trigger, static_cast<int>(device.left_trigger));
+    right_trigger = std::max(right_trigger, static_cast<int>(device.right_trigger));
   }
 
   ControllerAction dpad = ControllerAction::Count;
@@ -147,14 +198,13 @@ ControllerState ControllerMapper::combined_state() {
   if (direction != ControllerAction::Count) {
     state.pressed[index(direction)] = true;
   }
-  state.pressed[index(ControllerAction::Activate)] =
-      buttons[SDL_GAMEPAD_BUTTON_SOUTH];
-  state.pressed[index(ControllerAction::Back)] = buttons[SDL_GAMEPAD_BUTTON_EAST];
-  state.pressed[index(ControllerAction::Previous)] =
-      buttons[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER];
-  state.pressed[index(ControllerAction::Next)] =
-      buttons[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER];
-  state.pressed[index(ControllerAction::Menu)] = buttons[SDL_GAMEPAD_BUTTON_START];
+  apply_buttons(state, buttons);
+
+  const std::int16_t left = static_cast<std::int16_t>(left_trigger);
+  const std::int16_t right = static_cast<std::int16_t>(right_trigger);
+  apply_triggers(state, left, right, m_left_trigger_held, m_right_trigger_held);
+  m_left_trigger_held = trigger_pressed(left, m_left_trigger_held);
+  m_right_trigger_held = trigger_pressed(right, m_right_trigger_held);
   return state;
 }
 

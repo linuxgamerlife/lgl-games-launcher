@@ -72,9 +72,9 @@ add_library(lgl_launcher_core STATIC
 target_include_directories(lgl_launcher_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(lgl_launcher_core PUBLIC PkgConfig::GLIBMM PkgConfig::GIOMM PkgConfig::LIBSOUP PkgConfig::JSONGLIB PkgConfig::LIBSECRET PkgConfig::LIBXML2 PkgConfig::LIBARCHIVE SQLite3::SQLite3)
 
-add_executable(lgl-games-launcher
-  ${RESOURCE_C}
-  src/main.cpp
+# The window, its widget hierarchy and the controller state machine are one
+# library so tests can drive the production path under Xvfb.
+add_library(lgl_launcher_ui STATIC
   src/platform/controller.cpp
   src/ui/gamepad_navigation.cpp
   src/ui/gamepad_navigation_gtk.cpp
@@ -86,10 +86,16 @@ add_executable(lgl-games-launcher
   src/ui/epic_login.cpp
   src/ui/ubisoft_login.cpp
 )
-target_compile_definitions(lgl-games-launcher PRIVATE
+target_compile_definitions(lgl_launcher_ui PRIVATE
   LGL_GAMES_LAUNCHER_VERSION="${PROJECT_VERSION}")
-target_link_libraries(lgl-games-launcher PRIVATE
+target_link_libraries(lgl_launcher_ui PUBLIC
   lgl_launcher_core PkgConfig::GTKMM PkgConfig::ADWAITA PkgConfig::WEBKIT PkgConfig::SDL3)
+
+add_executable(lgl-games-launcher
+  ${RESOURCE_C}
+  src/main.cpp
+)
+target_link_libraries(lgl-games-launcher PRIVATE lgl_launcher_ui)
 
 install(TARGETS lgl-games-launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/com.linuxgamerlife.lgl-games-launcher.desktop
@@ -119,15 +125,10 @@ if(BUILD_TESTING)
   add_test(NAME controller-mapping COMMAND test-controller)
 
   add_executable(test-controller-gtk
-    tests/test_controller_gtk.cpp
-    src/platform/controller.cpp
-    src/ui/gamepad_navigation.cpp
-    src/ui/gamepad_navigation_gtk.cpp
-    src/ui/cover_cache.cpp
-    src/ui/library_view.cpp)
+    ${RESOURCE_C}
+    tests/test_controller_gtk.cpp)
   target_include_directories(test-controller-gtk PRIVATE ${PROJECT_SOURCE_DIR}/src)
-  target_link_libraries(test-controller-gtk PRIVATE
-    lgl_launcher_core PkgConfig::GTKMM PkgConfig::ADWAITA PkgConfig::SDL3)
+  target_link_libraries(test-controller-gtk PRIVATE lgl_launcher_ui)
   find_program(XVFB_RUN xvfb-run REQUIRED)
   add_test(NAME controller-gtk
     COMMAND ${XVFB_RUN} -a

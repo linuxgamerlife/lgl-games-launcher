@@ -5,6 +5,7 @@
 
 #include <giomm/appinfo.h>
 #include <glib.h>
+#include <gtkmm/adjustment.h>
 #include <gtkmm/image.h>
 #include <gtkmm/separator.h>
 
@@ -622,6 +623,22 @@ void DetailsView::set_achievements(const SteamAchievementsResult& result) {
 
 void DetailsView::set_status_message(const std::string& text) {
   m_achievement_status.set_text(text);
+}
+
+// Scrolls one viewport. The focused control stays the controller focus owner;
+// details has no row model to move through.
+void DetailsView::controller_page(int direction) {
+  Glib::RefPtr<Gtk::Adjustment> adjustment = m_scroller.get_vadjustment();
+  if (adjustment == nullptr) {
+    return;
+  }
+  double page = gtk_adjustment_get_page_increment(adjustment->gobj());
+  if (page <= 0) {
+    page = gtk_adjustment_get_page_size(adjustment->gobj());
+  }
+  gtk_adjustment_set_value(
+      adjustment->gobj(),
+      gtk_adjustment_get_value(adjustment->gobj()) + direction * page);
 }
 
 void DetailsView::clear_achievements() {

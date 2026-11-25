@@ -99,11 +99,36 @@ and symlinks are never overwritten or removed.
 
 ### Controller navigation
 
-SDL 3 gamepads are detected while LGL is running. Use the D-pad or left stick to move focus,
-A/South to activate, toggle or confirm, B/East to dismiss the active popup/modal or go back,
-LB/RB for history where available, and Start for the main menu. Active popups and dialogs keep
-controller focus away from the background. Controller prompts and a high-contrast focus ring
-appear after controller input and disappear on keyboard or pointer input.
+SDL 3 gamepads are detected while LGL is running. Controller focus moves through four page
+areas (the header, the filter controls, the game grid and the game details page), plus
+popups and modal dialogs.
+
+| Input | Action |
+|---|---|
+| D-pad / left stick | Move focus. In the grid, Up and Down keep the column; the first row moves into the filters and the last row stays in the grid. |
+| A | Activate, toggle, open or confirm the focused control. |
+| B | Close the current menu, dismiss a dialog, leave Details, or exit Search and return to the previous focus. |
+| X | Favourite the focused game tile. |
+| Y | Focus Search. B returns to the previous focus. |
+| LB / RB | History back and forward. |
+| LT / RT | Page up and page down through the grid or the details page. |
+| Select / View | Focus the filter controls; press again to return to the previous area. |
+| L3 | Home: show all games and clear filters. |
+| R3 | Open Details for the selected game. |
+| Start | Open or close the main menu. |
+
+Guide, the right stick, the touchpad, back paddles and other extra buttons do not trigger an
+action in this phase. Only the D-pad and left stick repeat while held; triggers use a press
+threshold and never repeat.
+
+Menus and dialogs trap controller focus. B closes them and returns focus to the control that
+opened them. Dropdowns open on the current value: Up/Down changes the indicated item, A
+selects it and B keeps the old value. Sliders step with Left/Right and move a larger step with
+LT/RT. A dialog whose default button is destructive is never confirmed by B.
+
+Controller prompts and a high-contrast focus ring appear after controller input. Moving the
+pointer or typing switches back to mouse/keyboard input; the next controller action resumes
+the last controller focus.
 
 Text entry, including search and embedded WebKit sign-in pages, requires a keyboard in this
 phase. On-screen keyboard integration, remapping, Guide-button actions and multi-controller

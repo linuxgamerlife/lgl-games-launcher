@@ -50,33 +50,40 @@ int nearest_focus(const std::vector<FocusRect>& rectangles, int current,
   return best;
 }
 
-unsigned int grid_navigation_target(unsigned int current, unsigned int item_count,
-                                    unsigned int columns,
-                                    ControllerAction direction) {
+int grid_navigation_target(unsigned int current, unsigned int item_count,
+                           unsigned int columns, unsigned int column,
+                           ControllerAction direction) {
   if (item_count == 0) {
-    return 0;
+    return -1;
   }
   current = std::min(current, item_count - 1);
   columns = std::max(1U, columns);
-  const unsigned int column = current % columns;
+  column = std::min(column, columns - 1);
+  const unsigned int row = current / columns;
+  const unsigned int last_row = (item_count - 1) / columns;
   switch (direction) {
     case ControllerAction::Left:
-      return column > 0 ? current - 1 : current;
+      return column > 0 ? static_cast<int>(current - 1) : -1;
     case ControllerAction::Right:
-      return column + 1 < columns && current + 1 < item_count ? current + 1
-                                                              : current;
+      return column + 1 < columns && current + 1 < item_count
+                 ? static_cast<int>(current + 1)
+                 : -1;
     case ControllerAction::Up:
-      return current >= columns ? current - columns : current;
+      if (row == 0) {
+        return -1;
+      }
+      return static_cast<int>(std::min((row - 1) * columns + column,
+                                       item_count - 1));
     case ControllerAction::Down:
-      if (current + columns < item_count) {
-        return current + columns;
+      if (row >= last_row) {
+        return -1;
       }
-      if (current / columns < (item_count - 1) / columns) {
-        return item_count - 1;
-      }
-      return current;
+      // An incomplete last row clamps to its final tile instead of leaving a
+      // hole in the column.
+      return static_cast<int>(std::min((row + 1) * columns + column,
+                                       item_count - 1));
     default:
-      return current;
+      return static_cast<int>(current);
   }
 }
 

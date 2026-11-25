@@ -41,13 +41,14 @@ is Epic, which you enable explicitly. No telemetry and no background recording.
   installed or not.
 - Epic cover art from Epic's catalog, with cached images.
 - Mouse Back/Forward and `Alt+Left`/`Alt+Right` history navigation.
-- SDL 3 gamepad navigation for principal controls, with queued hotplug/button events,
-  dominant-axis stick navigation, hysteresis and held repeat.
+- SDL 3 gamepad navigation with semantic Header, Filters, Grid, Details, Popup and Modal
+  scopes, X/Y/Select/L3/R3 and page actions, dropdown commit/cancel, slider steps and held
+  repeat.
 - Optional login autostart, configured in Preferences, that opens the normal application
   window and minimizes it.
 - No account requirement for Steam/Faugus browsing, no telemetry and no background recording.
 
-The current package release is **0.4.2-1**.
+The current package release is **0.4.2-2**.
 
 ---
 
@@ -61,7 +62,7 @@ sudo dnf install lgl-games-launcher
 ```
 
 Launch **LGL Games Launcher** from the application menu. The current package release is
-**0.4.2-1**.
+**0.4.2-2**.
 
 ---
 
@@ -146,8 +147,12 @@ sudo dnf install cmake gcc-c++ ninja-build pkgconf-pkg-config \
   webkitgtk6.0-devel desktop-file-utils appstream
 ```
 
-Focused CTest coverage includes safe autostart ownership/migration and pure controller mapping,
-queued transitions, hotplug state, hysteresis, repeat, focus geometry and grid navigation.
+Focused CTest coverage includes safe autostart ownership/migration, the complete controller
+action map (buttons, trigger axes, stick clicks and unmapped extras), queued transitions,
+hotplug state, hysteresis, bounded repeat, grid navigation, and an Xvfb suite that drives the
+real window hierarchy: scopes and transitions at several column counts, virtualized
+scrolling, resize/filter focus retention, search, paging, menu toggle, dropdowns, switches,
+sliders, modal focus trapping and input-mode handoff.
 
 ---
 

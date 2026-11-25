@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.2-2] - 2026-11-25
+
+### Changed
+
+- Rebuilt controller navigation around explicit Header, Filters, Grid, Details, Popup and
+  Modal scopes instead of CSS-class scope routing. The production window hierarchy is now the
+  test path under Xvfb.
+
+### Added
+
+- Complete controller action model: X for Favourite, Y for Search, LT/RT for page up/down,
+  Select/View for filter controls, L3 for Home and R3 for Details, with deterministic SDL
+  mappings and trigger press/release thresholds. Guide, the right stick and misc controls
+  remain unmapped.
+- Controller navigation for dropdown current value, commit and cancel; slider normal and large
+  steps; modal focus trapping with a safe B close; and focus restoration when leaving popups,
+  dialogs and the details page.
+- Grid focus now follows the GTK list-item owner through virtualization, scrolling, resizing,
+  filtering and model edits, and returns to the exact game tile from Details.
+
+Automated coverage only: this candidate is verified with CTest and sanitizer runs under
+Xvfb. Physical controller and KineticWE session checks remain manual release-gate work.
+
 ## [0.4.2] - 2026-11-25
 
 ### Fixed

@@ -44,15 +44,36 @@ namespace gameslauncher {
 class EpicLoginDialog;
 class UbisoftLoginDialog;
 
+struct WindowOptions {
+  // Background scanning, store sessions and worker threads. Tests disable this
+  // to avoid touching a real session while still building the production
+  // widget hierarchy, scopes and controller wiring.
+  bool background_services = true;
+};
+
 class Window final : public Gtk::ApplicationWindow {
 public:
-  explicit Window(const Glib::RefPtr<Gtk::Application>& application);
+  explicit Window(const Glib::RefPtr<Gtk::Application>& application,
+                  WindowOptions options = {});
   ~Window() override;
 
   void open_game(const std::string& app_id);
   void refresh();
   void go_back();
   void go_forward();
+
+  // The single controller entry point used by the SDL signal and by tests that
+  // drive the real window.
+  void handle_controller_action(ControllerAction action);
+
+  void set_games(std::vector<Game> games);
+  [[nodiscard]] bool game_is_favorite(const std::string& app_id) const;
+
+  [[nodiscard]] LibraryView& library_view() { return m_library; }
+  [[nodiscard]] DetailsView& details_view() { return m_details; }
+  [[nodiscard]] GamepadNavigation& gamepad_navigation() {
+    return m_gamepad_navigation;
+  }
 
 private:
   void build_header();
@@ -62,6 +83,7 @@ private:
   void apply_cached_covers();
   void show_notice(const std::string& text, bool error = false, bool sticky = false);
   void show_game(const std::string& app_id);
+  void show_library();
   void navigate_history();
   void play(const std::string& app_id);
   void set_status(const std::string& app_id, const std::string& status);
@@ -114,6 +136,7 @@ private:
   Gtk::Stack m_stack;
   LibraryView m_library;
   DetailsView m_details;
+  WindowOptions m_options;
   std::unique_ptr<Gtk::AboutDialog> m_about;
   std::unique_ptr<Gtk::Dialog> m_preferences;
   GtkWidget* m_autostart_switch = nullptr;

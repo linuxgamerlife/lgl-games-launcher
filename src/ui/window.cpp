@@ -30,19 +30,18 @@ constexpr const char* kIconResource =
 
 } // namespace
 
-Window::Window(const Glib::RefPtr<Gtk::Application>& application)
+Window::Window(const Glib::RefPtr<Gtk::Application>& application,
+               WindowOptions options)
     : Gtk::ApplicationWindow(application),
-      m_gamepad_navigation(*this, m_library) {
+      m_options(std::move(options)),
+      m_gamepad_navigation(*this, m_library, m_details) {
   set_title("LGL Games Launcher");
   set_default_size(m_settings.window_width(), m_settings.window_height());
   set_size_request(640, 420);
 
   m_theme.install();
   m_controller_connection = m_controller.signal_action().connect(
-      [this](ControllerAction action) {
-        set_controller_input(true);
-        m_gamepad_navigation.handle(action);
-      });
+      [this](ControllerAction action) { handle_controller_action(action); });
   m_theme_connection = m_theme.signal_changed().connect([this] { update_dark_class(); });
   m_artwork_connection = m_artwork_dispatcher.connect([this] {
     apply_cached_covers();
@@ -152,9 +151,22 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
   });
 
   build_header();
-  m_header.add_css_class("controller-scope");
-  m_library.add_css_class("controller-scope");
-  m_details.add_css_class("controller-scope");
+  // Controller scopes are registered explicitly instead of being inferred from
+  // CSS classes or from whichever private wrapper holds GTK focus.
+  m_gamepad_navigation.set_header_scope(m_header);
+  m_gamepad_navigation.set_filters_scope(m_library.filter_controls());
+  m_gamepad_navigation.set_details_scope(m_details);
+  m_gamepad_navigation.signal_input_mode().connect(
+      [this](bool controller) { set_controller_input(controller); });
+  m_gamepad_navigation.signal_favourite_game().connect(
+      [this](const std::string& app_id) {
+        const Game* game = find_game(app_id);
+        if (game != nullptr) {
+          toggle_favorite(app_id, !game->flags.favorite);
+        }
+      });
+  m_gamepad_navigation.signal_library_requested().connect(
+      [this] { show_library(); });
 
   m_stack.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
   m_stack.add(m_library, "library");
@@ -176,7 +188,8 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
   m_notice_revealer.set_can_target(false);
   m_notice_revealer.set_child(m_notice);
   m_overlay.add_overlay(m_notice_revealer);
-  m_controller_prompt.set_text("A  Select    B  Back    LB/RB  History    ☰  Menu");
+  m_controller_prompt.set_text(
+      "A Select   B Back   X Favourite   Y Search   LT/RT Page   LB/RB History   ☰ Menu");
   m_controller_prompt.add_css_class("controller-prompts");
   m_controller_prompt_revealer.set_halign(Gtk::Align::END);
   m_controller_prompt_revealer.set_valign(Gtk::Align::END);
@@ -189,7 +202,7 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
   GtkEventController* key = gtk_event_controller_key_new();
   g_signal_connect_swapped(key, "key-pressed",
                            G_CALLBACK(+[](Window* self) {
-                             self->set_controller_input(false);
+                             self->m_gamepad_navigation.set_pointer_input();
                              return false;
                            }),
                            this);
@@ -197,14 +210,14 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
   GtkEventController* motion = gtk_event_controller_motion_new();
   g_signal_connect_swapped(motion, "motion",
                            G_CALLBACK(+[](Window* self) {
-                             self->set_controller_input(false);
+                             self->m_gamepad_navigation.set_pointer_input();
                            }),
                            this);
   gtk_widget_add_controller(GTK_WIDGET(gobj()), motion);
   GtkGesture* click = gtk_gesture_click_new();
   g_signal_connect_swapped(click, "pressed",
                            G_CALLBACK(+[](Window* self) {
-                             self->set_controller_input(false);
+                             self->m_gamepad_navigation.set_pointer_input();
                            }),
                            this);
   gtk_widget_add_controller(GTK_WIDGET(gobj()), GTK_EVENT_CONTROLLER(click));
@@ -278,17 +291,19 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
       },
       false);
 
-  start_metadata_workers();
-  start_epic_worker();
-  start_ubisoft_worker();
-  // Session lookups reach the Secret Service synchronously, which can take
-  // seconds when the keyring has to be unlocked. They run after the first idle
-  // so the window is already on screen instead of delaying startup.
-  m_scan_idle = Glib::signal_idle().connect([this] {
-    load_store_sessions();
-    scan_and_load();
-    return false;
-  });
+  if (m_options.background_services) {
+    start_metadata_workers();
+    start_epic_worker();
+    start_ubisoft_worker();
+    // Session lookups reach the Secret Service synchronously, which can take
+    // seconds when the keyring has to be unlocked. They run after the first
+    // idle so the window is already on screen instead of delaying startup.
+    m_scan_idle = Glib::signal_idle().connect([this] {
+      load_store_sessions();
+      scan_and_load();
+      return false;
+    });
+  }
 }
 
 Window::~Window() {
@@ -388,10 +403,10 @@ void Window::build_header() {
 
   add_action("refresh", sigc::mem_fun(*this, &Window::refresh));
   add_action("home", [this] {
-    m_stack.set_visible_child(m_library);
+    show_library();
     m_library.show_all();
   });
-  add_action("search", [this] { m_library.focus_search(); });
+  add_action("search", [this] { m_gamepad_navigation.focus_search(); });
   add_action("about", [this] { show_about(); });
   add_action("preferences", [this] { show_preferences(); });
   add_action("connections", [this] { show_connections(); });
@@ -429,7 +444,6 @@ void Window::show_preferences() {
     m_preferences->set_hide_on_close(true);
 
     GtkWidget* page = adw_preferences_page_new();
-    gtk_widget_add_css_class(page, "controller-scope");
     GtkWidget* group = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group), "Startup");
     adw_preferences_group_set_description(
@@ -587,9 +601,7 @@ void Window::scan_and_load() {
   m_scan = SteamScanner::scan();
   m_faugus_scan = FaugusScanner::scan();
   m_store_scan = StoreScanner::scan(m_faugus_scan);
-  m_games = load_games(m_scan, m_faugus_scan, m_store_scan, m_flags);
-  apply_cached_covers();
-  m_library.set_games(m_games);
+  set_games(load_games(m_scan, m_faugus_scan, m_store_scan, m_flags));
   warm_cover_cache();
   std::vector<std::string> warnings = m_scan.warnings;
   warnings.insert(warnings.end(), m_faugus_scan.warnings.begin(),
@@ -663,6 +675,21 @@ void Window::fetch_missing_covers() {
   }
 }
 
+void Window::handle_controller_action(ControllerAction action) {
+  m_gamepad_navigation.handle(action);
+}
+
+void Window::set_games(std::vector<Game> games) {
+  m_games = std::move(games);
+  apply_cached_covers();
+  m_library.set_games(m_games);
+}
+
+bool Window::game_is_favorite(const std::string& app_id) const {
+  const Game* game = find_game(app_id);
+  return game != nullptr && game->flags.favorite;
+}
+
 void Window::refresh() {
   scan_and_load();
   if (m_scan.warnings.empty() && m_faugus_scan.warnings.empty() &&
@@ -697,18 +724,22 @@ void Window::show_game(const std::string& app_id) {
   }
   m_details.set_game(*game);
   m_stack.set_visible_child(m_details);
+  m_gamepad_navigation.set_details_page(app_id);
   gtk_widget_child_focus(GTK_WIDGET(m_details.gobj()), GTK_DIR_TAB_FORWARD);
-  load_igdb(app_id);
-  load_achievements(app_id);
+  if (m_options.background_services) {
+    load_igdb(app_id);
+    load_achievements(app_id);
+  }
+}
+
+void Window::show_library() {
+  m_stack.set_visible_child(m_library);
+  m_gamepad_navigation.set_library_page();
 }
 
 void Window::navigate_history() {
-  if (m_history.empty()) {
-    m_stack.set_visible_child(m_library);
-    return;
-  }
-  if (m_history_pos == 0) {
-    m_stack.set_visible_child(m_library);
+  if (m_history.empty() || m_history_pos == 0) {
+    show_library();
     return;
   }
   show_game(m_history[m_history_pos]);

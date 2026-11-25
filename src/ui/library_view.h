@@ -23,6 +23,16 @@
 
 namespace gameslauncher {
 
+enum class GridMove { Moved, TopBoundary, BottomBoundary, Unavailable };
+
+struct GridCursor {
+  std::string app_id;
+  unsigned int position = 0;
+  unsigned int column = 0;
+  unsigned int columns = 1;
+  unsigned int count = 0;
+};
+
 class LibraryView : public Gtk::Box {
 public:
   LibraryView();
@@ -35,10 +45,24 @@ public:
   void show_all();
   void refresh();
   void set_cover_size(int pixels);
-  void focus_search();
-  [[nodiscard]] bool controller_navigation_relevant(GtkWidget* focused) const;
-  bool move_controller(ControllerAction direction);
-  bool activate_controller();
+
+  // Semantic scopes the controller state machine drives. The grid owns its
+  // selection and the GTK list-item focus; the filter bar owns its controls.
+  [[nodiscard]] Gtk::Widget& filter_controls() { return m_filter_bar; }
+  [[nodiscard]] Gtk::Widget& grid_widget() { return m_grid; }
+  [[nodiscard]] Gtk::Widget& search_control() { return m_search; }
+
+  void controller_set_active(bool active);
+  [[nodiscard]] bool controller_active() const { return m_controller_focus_active; }
+  [[nodiscard]] GridCursor controller_cursor();
+  [[nodiscard]] unsigned int controller_columns();
+  [[nodiscard]] GridMove controller_move(const std::string& current_id,
+                                          unsigned int column,
+                                          ControllerAction direction);
+  bool controller_focus_game(const std::string& app_id);
+  bool controller_focus_column(unsigned int column);
+  bool controller_page(int direction);
+  bool controller_activate();
 
   sigc::signal<void(const std::string&)>& signal_open_game() { return m_open_game; }
   sigc::signal<void(const std::string&)>& signal_sort_changed() { return m_sort_changed; }
@@ -48,7 +72,8 @@ public:
 private:
   void apply();
   void reload_cards();
-  [[nodiscard]] unsigned int controller_columns();
+  [[nodiscard]] unsigned int controller_position_of(const std::string& app_id) const;
+  [[nodiscard]] unsigned int controller_visible_rows();
   void focus_controller_position(unsigned int position);
   bool reconcile_controller_focus();
 
@@ -62,7 +87,8 @@ private:
   int m_cover_size = 160;
   unsigned int m_controller_columns = 2;
   bool m_controller_focus_active = false;
-  std::map<GtkWidget*, unsigned int> m_bound_items;
+  bool m_focus_tick_active = false;
+  unsigned int m_focus_attempts = 0;
 
   Gtk::Box m_filter_bar;
   Gtk::Box m_filter_row;

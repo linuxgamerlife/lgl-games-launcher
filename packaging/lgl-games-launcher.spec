@@ -1,6 +1,6 @@
 Name:           lgl-games-launcher
 Version:        0.4.2
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
 License:        GPL-3.0-or-later
@@ -63,6 +63,13 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Wed Nov 25 2026 LinuxGamerLife - 0.4.2-2
+- Redesign controller navigation around explicit semantic scopes
+- Add X, Y, LT/RT, Select/View, L3 and R3 controller actions with deterministic SDL mappings
+- Add trigger press/release thresholds, dropdown commit/cancel, slider steps and modal focus trapping
+- Drive the production window hierarchy in the Xvfb controller test suite
+- Automated CTest and sanitizer verification only; physical controller and KineticWE checks remain manual
+
 * Wed Nov 25 2026 LinuxGamerLife - 0.4.2-1
 - Keep grid selection and native list-item focus synchronized through scrolling and virtualization
 - Activate wrapped GTK and Adwaita controls by their semantic control

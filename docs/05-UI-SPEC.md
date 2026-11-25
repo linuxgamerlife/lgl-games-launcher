@@ -353,9 +353,35 @@ Rules:
 - Navigation handlers return `false` for Ctrl/Alt combinations so accelerators keep working.
 - Do not reuse a standard shortcut for a different action.
 - Controller buttons map to the same named actions, never to duplicated key events.
-- D-pad/left stick choose the nearest mapped, sensitive, focusable widget from rendered
-  geometry; A/South activates, B/East goes back, shoulders navigate history and Start opens
-  the main menu. Dead-zone and held-repeat handling remain in the platform layer.
+- Controller input is routed through one state machine with explicit semantic scopes
+  (`Header`, `Filters`, `Grid`, `Details`, `Popup`, `Modal`). Scopes are registered by the
+  window; they are not inferred from CSS classes or from which wrapper holds GTK focus.
+- Dead-zone, trigger thresholds, stick-click edges, held repeat and hotplug handling remain in
+  the platform layer (`src/platform/controller.cpp`). Only the four directions repeat.
+
+| Input | Action |
+| --- | --- |
+| D-pad / left stick | Move focus; grid Down/Up keeps the visual column and clamps an incomplete last row |
+| A / South | Activate, toggle, open or confirm the focused semantic control |
+| B / East | Close the top popup, dismiss a modal, leave Details, or exit search to the prior focus |
+| X / West | Favourite the focused tile (Details uses its existing Favourite action); no-op elsewhere |
+| Y / North | Focus Search; B restores the previous controller focus |
+| LB / RB | History back / forward |
+| LT / RT | Viewport page up / down in Grid and Details; large step on a focused slider |
+| Select / View | Move focus to the filter controls, and back to the previous scope |
+| L3 | Home (the existing clear-filters action) |
+| R3 | Open Details for the selected game |
+| Start | Toggle the application menu open and closed |
+| Guide, right stick, touchpad, paddles, misc buttons | Reserved; no application action |
+
+- Header and filter Left/Right stay within one rendered row; Down moves from Header/Filters
+  into the nearest grid column, and Up from the first grid row transfers to the filters.
+- Dropdowns open on the current value. Up/Down moves the indicated item, A selects and closes,
+  B cancels and keeps the pre-open value. Sliders step with Left/Right and page with LT/RT.
+- Popups and modals trap focus, restore the opener on close, and B never triggers a
+  destructive default response.
+- The grid has one GTK list-item focus owner. Selection and focus stay synchronized through
+  scrolling, virtualization, resizing, filtering and model edits.
 
 ---
 

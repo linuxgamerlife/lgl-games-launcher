@@ -35,6 +35,7 @@ public:
   void set_achievements_loading();
   void set_achievements(const SteamAchievementsResult& result);
   void set_status_message(const std::string& text);
+  void controller_page(int direction);
 
   [[nodiscard]] const std::string& current_app_id() const { return m_app_id; }
 
