@@ -1,6 +1,5 @@
 build/
 build-*/
-rpmbuild/
 result/
 *.tar.gz
 *.rpm

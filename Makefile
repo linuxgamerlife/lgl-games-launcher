@@ -1,6 +1,6 @@
 NAME := lgl-games-launcher
 VERSION := $(shell git show HEAD:packaging/$(NAME).spec | sed -n 's/^Version:[[:space:]]*//p' | head -1)
-TOP := $(CURDIR)/rpmbuild
+TOP := /tmp/opencode/lgl-games-launcher-rpmbuild
 SOURCES := $(TOP)/SOURCES
 SPECS := $(TOP)/SPECS
 RESULT := $(CURDIR)/result
