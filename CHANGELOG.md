@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.0] — 2026-11-25
+
+### Added
+
+- Optional app-owned XDG autostart with true windowless StatusNotifier tray startup.
+- SDL 3 controller hotplug, semantic navigation, dead zone and bounded held repeat.
+- Focused tests for autostart state/content and pure controller/focus behavior.
+
 ## [0.3.2] — 2026-11-12
 
 ### Fixed

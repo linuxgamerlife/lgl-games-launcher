@@ -375,6 +375,11 @@ void LibraryView::refresh() { apply(); }
 void LibraryView::focus_search() { m_search.grab_focus(); }
 
 void LibraryView::apply() {
+  std::string selected_id;
+  if (m_selection != nullptr && m_model != nullptr &&
+      m_selection->get_selected() < m_model->get_n_items()) {
+    selected_id = m_model->get_string(m_selection->get_selected());
+  }
   LibraryFilter filter;
   filter.search = m_search.get_text();
   filter.sort = m_sort;
@@ -390,6 +395,18 @@ void LibraryView::apply() {
     ids.emplace_back(game.app_id);
   }
   m_model->splice(0, m_model->get_n_items(), ids);
+  guint selected = 0;
+  if (!selected_id.empty()) {
+    const auto found = std::find_if(
+        ids.begin(), ids.end(),
+        [&selected_id](const Glib::ustring& id) { return id == selected_id; });
+    if (found != ids.end()) {
+      selected = static_cast<guint>(std::distance(ids.begin(), found));
+    }
+  }
+  if (!ids.empty()) {
+    m_selection->set_selected(selected);
+  }
   if (visible.empty()) {
     if (m_source == "steam") {
       m_empty.set_text("No Steam games found.\nCheck that Steam is installed and has a library.");

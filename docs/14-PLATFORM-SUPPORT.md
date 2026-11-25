@@ -174,6 +174,12 @@ A missing source is not an error. Do not require a launcher to install the libra
 
 - GPU: any GPU that runs the desktop; artwork decode is CPU/GTK, recording is P3.
 - Controllers: SDL 3 supports Xbox, PlayStation, Nintendo and generic HID; test one of each.
+- Tray: KineticWE must expose `org.kde.StatusNotifierWatcher`. LGL uses the KDE
+  StatusNotifier protocol directly through GIO, with no AppIndicator dependency. On sessions
+  without a watcher, ordinary launches remain visible and login tray startup exits after a
+  bounded grace period.
+- Controller navigation uses SDL 3's gamepad mappings. Guide/Home/Capture, direct evdev access,
+  remapping and synthetic keyboard events are outside this slice.
 - Displays: 720p to 4K, 1x/1.25x/1.5x/2x scale, multi-monitor and hotplug.
 - Audio: PipeWire default; `pactl` compatibility for JSON listing.
 - ARM64: build in CI; hardware acceptance is separate and not claimed at 1.0.

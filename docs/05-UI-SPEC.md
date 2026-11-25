@@ -80,6 +80,12 @@ Two modes, switched at runtime and persisted as `[window] systemTitleBar`:
 
 A `Gtk::MenuButton` with `open-menu-symbolic`, tooltip `Main menu`, `set_primary(true)`.
 
+The window section includes **Preferences…** beside **Use System Title Bar**. The modal,
+transient Preferences dialog contains a Startup group with **Start in tray on login**. The
+switch reflects the app-owned desktop file, changes only through the autostart helper, and
+returns to the exact file state after a failure while showing the error inline. Start opens
+the same menu for controller users.
+
 Sections, in order:
 
 1. **Library**
@@ -346,6 +352,9 @@ Rules:
 - Navigation handlers return `false` for Ctrl/Alt combinations so accelerators keep working.
 - Do not reuse a standard shortcut for a different action.
 - Controller buttons map to the same named actions, never to duplicated key events.
+- D-pad/left stick choose the nearest mapped, sensitive, focusable widget from rendered
+  geometry; A/South activates, B/East goes back, shoulders navigate history and Start opens
+  the main menu. Dead-zone and held-repeat handling remain in the platform layer.
 
 ---
 

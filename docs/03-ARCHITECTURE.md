@@ -120,6 +120,7 @@ src/
     dialogs/               about, help, file, alert, editors
     themewatcher/          style loading and live reload
     gamepad/               focus engine and controller hints
+
   services/
     sessiond/              daemon main
     guidebutton/           evdev helper main (Home/Capture actions; no overlay)
@@ -129,6 +130,16 @@ packaging/                 spec, desktop, metainfo, icons, systemd units
 docs/                      this documentation
 legacy/qt/                 read-only upstream reference (not built)
 ```
+
+### Implemented desktop and controller slice
+
+The current source includes an app-owned XDG autostart writer, a GIO D-Bus
+`StatusNotifierItem`, SDL 3 gamepad polling and a GTK geometry-based focus navigator.
+`--start-in-tray` holds the primary application without constructing `Window`; tray activation
+or a normal invocation constructs it lazily. The notifier re-registers when the watcher returns,
+and close-to-tray is conditional on successful watcher registration. SDL initializes only the
+gamepad subsystem and emits semantic actions on the GLib main loop; GTK consumes those actions
+through existing named window actions rather than synthetic key events.
 
 Dependency direction is one-way:
 

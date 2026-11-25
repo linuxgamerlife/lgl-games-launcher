@@ -86,6 +86,24 @@ the session, the cache and the owned entries.
 | `Alt+Left` | Back |
 | `Alt+Right` | Forward |
 
+## Desktop integration
+
+### Tray startup
+
+Open the main menu, choose **Preferences…**, then enable **Start in tray on login** to create
+the user-owned XDG autostart entry. A login launch stays in the tray without opening or
+focusing a window.
+Activate the tray icon to open LGL. If the desktop has no StatusNotifier watcher, the login
+launch exits silently. Closing the window hides it only while the tray item is available;
+**Quit** always exits. Disable the preference to remove only LGL's autostart entry.
+
+### Controller navigation
+
+SDL 3 gamepads are detected while LGL is running. Use the D-pad or left stick to move focus,
+A/South to activate, B/East to go back, shoulder buttons for history, and Start for the main
+menu. Keyboard and pointer input continue to work normally. Guide, Home and Capture buttons
+are intentionally ignored.
+
 ## About
 
 LGL Games Launcher is GPL-3.0-or-later. It is an independent GTK port of

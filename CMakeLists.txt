@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(lgl-games-launcher VERSION 0.3.2 LANGUAGES C CXX)
+project(lgl-games-launcher VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,6 +34,7 @@ pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
 pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkitgtk-6.0)
 pkg_check_modules(LIBXML2 REQUIRED IMPORTED_TARGET libxml-2.0)
 pkg_check_modules(LIBARCHIVE REQUIRED IMPORTED_TARGET libarchive)
+pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
 find_package(SQLite3 REQUIRED)
 find_program(GLIB_COMPILE_RESOURCES glib-compile-resources REQUIRED)
 
@@ -49,6 +50,7 @@ add_custom_command(OUTPUT ${RESOURCE_C}
 set_source_files_properties(${RESOURCE_C} PROPERTIES COMPILE_OPTIONS "-w")
 
 add_library(lgl_launcher_core STATIC
+  src/core/autostart.cpp
   src/core/paths.cpp
   src/core/settings.cpp
   src/core/valve_key_values.cpp
@@ -73,6 +75,9 @@ target_link_libraries(lgl_launcher_core PUBLIC PkgConfig::GLIBMM PkgConfig::GIOM
 add_executable(lgl-games-launcher
   ${RESOURCE_C}
   src/main.cpp
+  src/platform/controller.cpp
+  src/platform/status_notifier.cpp
+  src/ui/gamepad_navigation.cpp
   src/ui/themewatcher.cpp
   src/ui/window.cpp
   src/ui/cover_cache.cpp
@@ -84,7 +89,7 @@ add_executable(lgl-games-launcher
 target_compile_definitions(lgl-games-launcher PRIVATE
   LGL_GAMES_LAUNCHER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(lgl-games-launcher PRIVATE
-  lgl_launcher_core PkgConfig::GTKMM PkgConfig::ADWAITA PkgConfig::WEBKIT)
+  lgl_launcher_core PkgConfig::GTKMM PkgConfig::ADWAITA PkgConfig::WEBKIT PkgConfig::SDL3)
 
 install(TARGETS lgl-games-launcher RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/com.linuxgamerlife.lgl-games-launcher.desktop
@@ -100,5 +105,16 @@ install(FILES README.md CHANGELOG.md HELP.md
   DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/lgl-games-launcher)
 
 if(BUILD_TESTING)
-  message(STATUS "Tests are deferred for the Steam MVP; the maintainer tests manually.")
+  add_executable(test-autostart tests/test_autostart.cpp)
+  target_link_libraries(test-autostart PRIVATE lgl_launcher_core)
+  add_test(NAME autostart COMMAND test-autostart)
+
+  add_executable(test-controller
+    tests/test_controller.cpp
+    src/platform/controller.cpp
+    src/ui/gamepad_navigation.cpp)
+  target_include_directories(test-controller PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(test-controller PRIVATE
+    PkgConfig::GLIBMM PkgConfig::GTKMM PkgConfig::SDL3)
+  add_test(NAME controller-mapping COMMAND test-controller)
 endif()

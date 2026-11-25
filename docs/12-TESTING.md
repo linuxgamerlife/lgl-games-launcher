@@ -319,3 +319,11 @@ Record the exact versions in the release notes.
 - It uses the smallest fixture that exercises the boundary.
 - It runs in the normal CTest suite, or skips with a clear reason.
 - It leaves no temp files on success.
+
+### Current focused coverage
+
+The current focused implementation registers `test-autostart` and `test-controller`.
+Autostart tests inject a temporary config root and verify exact content, mode, source-of-truth
+state and removal without touching the user's XDG config. Controller tests cover dead-zone
+mapping, bounded repeat and pure focus geometry. Real watcher restart, hotplug and GTK focus
+handoff remain release-gate manual tests because they require a desktop session and hardware.

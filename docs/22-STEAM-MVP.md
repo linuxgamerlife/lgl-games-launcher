@@ -2,7 +2,8 @@
 
 This document overrides the broader roadmap for the first implementation.
 
-**Scope:** Steam only. Feature areas **1 Game discovery**, **2 Library and organisation**,
+**Scope:** Steam only, plus the approved desktop tray/autostart and controller-navigation
+slice. Feature areas **1 Game discovery**, **2 Library and organisation**,
 **3 Game details and metadata**, **4 Launching**. Everything else is deferred, even if already
 documented.
 
@@ -77,7 +78,7 @@ documented.
   manual games.
 - Consoles and console cards.
 - Play-session recording, `sessiond`, statistics, Year in Review, Discord presence.
-- Game Mode, controller navigation, display/audio switching, DND.
+- Game Mode, controller remapping, display/audio switching, DND.
 - In-game guide and highlights.
 - Save protection and library backup/restore.
 - Sunshine/Moonlight export.
@@ -98,7 +99,8 @@ These remain in the design docs for later phases. They must not be presented as 
 - Missing Steam, malformed VDF/ACF and missing artwork do not crash.
 - No shell execution, no secrets. The only network request is the fixed Steam CDN cover fallback.
 - Build passes with warnings as errors.
-- Automated tests are deferred for this MVP; the maintainer tests manually.
+- Focused autostart and pure controller tests are registered with CTest. Full launcher,
+  compositor and hardware behavior remains manually verified by the maintainer.
 - A snapshot smoke test may be added later if GTK capture is worth the setup.
 
 ---

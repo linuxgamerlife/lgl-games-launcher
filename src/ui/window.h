@@ -8,7 +8,9 @@
 #include "core/settings.h"
 #include "core/steam_achievements.h"
 #include "core/steam.h"
+#include "platform/controller.h"
 #include "ui/details_view.h"
+#include "ui/gamepad_navigation.h"
 #include "ui/library_view.h"
 #include "ui/themewatcher.h"
 
@@ -32,6 +34,7 @@
 #include <memory>
 #include <optional>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -44,7 +47,8 @@ class UbisoftLoginDialog;
 
 class Window final : public Gtk::ApplicationWindow {
 public:
-  explicit Window(const Glib::RefPtr<Gtk::Application>& application);
+  explicit Window(const Glib::RefPtr<Gtk::Application>& application,
+                  std::function<bool()> tray_available);
   ~Window() override;
 
   void open_game(const std::string& app_id);
@@ -66,6 +70,7 @@ private:
   void open_in_steam(const std::string& app_id);
   void load_igdb(const std::string& app_id);
   void load_achievements(const std::string& app_id);
+  void show_preferences();
   void show_connections();
   void start_metadata_workers();
   void start_epic_worker();
@@ -109,6 +114,10 @@ private:
   LibraryView m_library;
   DetailsView m_details;
   std::unique_ptr<Gtk::AboutDialog> m_about;
+  std::unique_ptr<Gtk::Dialog> m_preferences;
+  GtkWidget* m_autostart_switch = nullptr;
+  GtkWidget* m_preferences_error = nullptr;
+  bool m_syncing_autostart_switch = false;
   std::vector<std::string> m_history{"library"};
   std::size_t m_history_pos = 0;
 
@@ -119,6 +128,10 @@ private:
   StoreScanResult m_store_scan;
   std::vector<Game> m_games;
   ThemeWatcher m_theme;
+  std::function<bool()> m_tray_available;
+  Controller m_controller;
+  GamepadNavigation m_gamepad_navigation;
+  sigc::connection m_controller_connection;
   sigc::connection m_theme_connection;
 
   bool m_system_title_bar = false;

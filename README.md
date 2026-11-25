@@ -41,9 +41,12 @@ is Epic, which you enable explicitly. No telemetry and no background recording.
   installed or not.
 - Epic cover art from Epic's catalog, with cached images.
 - Mouse Back/Forward and `Alt+Left`/`Alt+Right` history navigation.
+- SDL 3 gamepad navigation for principal controls, with hotplug, stick dead zone and held repeat.
+- Optional login autostart, configured in Preferences, that starts only a StatusNotifier
+  tray item until activated.
 - No account requirement for Steam/Faugus browsing, no telemetry and no background recording.
 
-The current package release is **0.3.2-1**.
+The current package release is **0.4.0-1**.
 
 ---
 
@@ -57,7 +60,7 @@ sudo dnf install lgl-games-launcher
 ```
 
 Launch **LGL Games Launcher** from the application menu. The current package release is
-**0.3.2-1**.
+**0.4.0-1**.
 
 ---
 
@@ -77,8 +80,8 @@ Launch **LGL Games Launcher** from the application menu. The current package rel
 | **IGDB** | Optional Twitch developer credentials; critic score and time-to-beat estimates, cached in memory for the session |
 | **Achievements** | Public Steam profile XML; progress bar, unlocked/locked rows, Steam achievement icons cached locally |
 | **Cover art** | Local Steam cache first, including hashed asset subdirectories, then the Steam CDN; store games are matched to Steam by title and use Steam's official store asset API for real covers and heroes; Faugus covers and icons come from its data directory |
-| **Navigation** | Mouse Back/Forward, `Alt+Left`/`Alt+Right`, library/details history |
-| **Desktop** | Standard LGL GTK header bar, system title bar mode, About, notices, single instance |
+| **Navigation** | Mouse Back/Forward, `Alt+Left`/`Alt+Right`, SDL 3 gamepad focus and library/details history |
+| **Desktop** | Standard LGL GTK header bar, system title bar mode, Preferences with optional tray autostart, About, notices, single instance |
 
 ### Deliberately not included yet
 
@@ -87,7 +90,7 @@ Launch **LGL Games Launcher** from the application menu. The current package rel
   uninstalled EA games need EA's account API. Epic and Ubisoft are supported through sign-in.
 - Emulators and ROM folders.
 - Play-session recording, statistics or Discord presence.
-- Game Mode, controller navigation or the in-game guide overlay.
+- Game Mode or the in-game guide overlay.
 - Save protection, library backup/restore or highlights.
 - Steam Web API owned-library sync, IGDB installation, or Ubisoft/EA account logins.
 
@@ -138,12 +141,12 @@ Build dependencies:
 ```bash
 sudo dnf install cmake gcc-c++ ninja-build pkgconf-pkg-config \
   gtk4-devel gtkmm4.0-devel libadwaita-devel glib2-devel \
-  sqlite-devel libsoup3-devel json-glib-devel libsecret-devel libxml2-devel \
+  sqlite-devel libsoup3-devel json-glib-devel libsecret-devel libxml2-devel SDL3-devel \
   webkitgtk6.0-devel desktop-file-utils appstream
 ```
 
-Automated tests are deferred for this MVP. The code is built with warnings as errors and
-has been reviewed with clang-tidy, cppcheck and ASan/UBSan.
+Focused CTest coverage includes autostart state/content and pure controller mapping, repeat
+and focus geometry. Full release verification remains subject to the project test gate.
 
 ---
 
@@ -151,7 +154,8 @@ has been reviewed with clang-tidy, cppcheck and ASan/UBSan.
 
 ```text
 src/core/     Steam and Faugus discovery, settings, flags database, IGDB, achievements, launch
-src/ui/       GTK window, library grid, details page, theme watcher
+src/platform/ SDL controller input and StatusNotifier integration
+src/ui/       GTK window, library grid, details page, theme watcher and gamepad focus
 data/         stylesheet, app icon, NO ART placeholder, GResource manifest
 packaging/    RPM spec, desktop file, metainfo, icons
 ```

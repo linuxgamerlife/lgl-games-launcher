@@ -146,6 +146,10 @@ The identifiers are used in tests, code comments and review checklists.
   directory symlink loops.
 - `SEC-PATH-08` Never delete a path the user did not select or that is not inside the app's own
   data root; save restore never deletes live files outside the recorded set.
+- `SEC-PATH-09` Login autostart writes only the fixed app-owned desktop filename under the
+  user's XDG autostart directory. It refuses a non-directory or symlinked directory, uses a
+  private same-directory temporary file plus `fsync` and rename, never changes permissions on
+  an existing shared directory, and disables by unlinking only that exact filename.
 
 ### 5.4 Archives and backups
 

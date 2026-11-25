@@ -11,6 +11,7 @@ document: all stored data is untrusted on read.
 | Purpose | Path | Mode | Notes |
 | --- | --- | --- | --- |
 | Settings | `$XDG_CONFIG_HOME/lgl-games-launcher/settings.ini` | 0600 | `Glib::KeyFile`; one group per area |
+| Login autostart | `$XDG_CONFIG_HOME/autostart/com.linuxgamerlife.lgl-games-launcher.desktop` | 0600 | App-owned desktop entry, atomically replaced |
 | Library database | `$XDG_DATA_HOME/lgl-games-launcher/library.sqlite3` | 0600 | SQLite; WAL side files |
 | User artwork | `$XDG_DATA_HOME/lgl-games-launcher/artwork/` | 0700 | Content-addressed copies |
 | Save sets | `$XDG_DATA_HOME/lgl-games-launcher/save-sets/` | 0700 | Journals and versions |
@@ -22,6 +23,11 @@ document: all stored data is untrusted on read.
 
 `XDG_*` variables are resolved with GLib. If a variable is unset, use the GLib default
 (`~/.config`, `~/.local/share`, `~/.cache`, `$XDG_RUNTIME_DIR` or a per-user fallback).
+
+Autostart has no duplicate `settings.ini` key. The exact, valid app-owned desktop file is the
+source of truth. Enabling creates the shared `autostart` directory only when absent, never
+changes permissions on an existing directory, and writes through a same-directory temporary
+file followed by `fsync` and rename. Disabling removes only the path above.
 
 The application must not write inside launcher directories (`~/.steam`, Heroic, Lutris,
 emulator config) except where the user explicitly chooses an export target. Discovery is

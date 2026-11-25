@@ -1,5 +1,5 @@
 Name:           lgl-games-launcher
-Version:        0.3.2
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
@@ -23,6 +23,7 @@ BuildRequires:  pkgconfig(libsecret-1)
 BuildRequires:  pkgconfig(webkitgtk-6.0)
 BuildRequires:  pkgconfig(libxml-2.0)
 BuildRequires:  pkgconfig(libarchive)
+BuildRequires:  pkgconfig(sdl3)
 BuildRequires:  desktop-file-utils
 BuildRequires:  appstream
 
@@ -62,6 +63,10 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Wed Nov 25 2026 LinuxGamerLife - 0.4.0-1
+- Add SDL 3 controller navigation
+- Add optional non-interrupting tray autostart
+
 * Thu Nov 12 2026 LinuxGamerLife - 0.3.2-1
 - Decode cover art at display size with a background thumbnail cache and bounded texture cache
 - Keep the library filter bar wrapping so the window tiles at any width

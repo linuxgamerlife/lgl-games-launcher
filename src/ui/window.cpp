@@ -5,6 +5,7 @@
 #include "ui/ubisoft_login.h"
 
 #include "core/artwork.h"
+#include "core/autostart.h"
 #include "core/secret_store.h"
 #include "core/format.h"
 #include "core/launch.h"
@@ -29,13 +30,18 @@ constexpr const char* kIconResource =
 
 } // namespace
 
-Window::Window(const Glib::RefPtr<Gtk::Application>& application)
-    : Gtk::ApplicationWindow(application) {
+Window::Window(const Glib::RefPtr<Gtk::Application>& application,
+               std::function<bool()> tray_available)
+    : Gtk::ApplicationWindow(application),
+      m_tray_available(std::move(tray_available)),
+      m_gamepad_navigation(*this) {
   set_title("LGL Games Launcher");
   set_default_size(m_settings.window_width(), m_settings.window_height());
   set_size_request(640, 420);
 
   m_theme.install();
+  m_controller_connection = m_controller.signal_action().connect(
+      [this](ControllerAction action) { m_gamepad_navigation.handle(action); });
   m_theme_connection = m_theme.signal_changed().connect([this] { update_dark_class(); });
   m_artwork_connection = m_artwork_dispatcher.connect([this] {
     apply_cached_covers();
@@ -233,6 +239,10 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application)
       [this] {
         m_settings.set_window_width(get_width());
         m_settings.set_window_height(get_height());
+        if (m_tray_available && m_tray_available()) {
+          set_visible(false);
+          return true;
+        }
         return false;
       },
       false);
@@ -285,6 +295,7 @@ Window::~Window() {
   m_achievements_connection.disconnect();
   m_epic_connection.disconnect();
   m_ubisoft_connection.disconnect();
+  m_controller_connection.disconnect();
   if (m_dark_handler != 0) {
     auto* manager = adw_style_manager_get_default();
     if (manager != nullptr) {
@@ -329,6 +340,7 @@ void Window::build_header() {
 
   auto window_section = Gio::Menu::create();
   window_section->append("Use System Title Bar", "win.system-title-bar");
+  window_section->append("Preferences…", "win.preferences");
   window_section->append("Connections…", "win.connections");
   menu->append_section(window_section);
 
@@ -350,9 +362,11 @@ void Window::build_header() {
   });
   add_action("search", [this] { m_library.focus_search(); });
   add_action("about", [this] { show_about(); });
+  add_action("preferences", [this] { show_preferences(); });
   add_action("connections", [this] { show_connections(); });
   add_action("back", [this] { go_back(); });
   add_action("forward", [this] { go_forward(); });
+  add_action("menu", [this] { gtk_menu_button_popup(m_menu_button.gobj()); });
 
   m_title_action =
       Gio::SimpleAction::create_bool("system-title-bar", m_settings.system_title_bar());
@@ -371,6 +385,76 @@ void Window::build_header() {
     application->set_accel_for_action("win.back", "<Alt>Left");
     application->set_accel_for_action("win.forward", "<Alt>Right");
   }
+}
+
+void Window::show_preferences() {
+  if (!m_preferences) {
+    m_preferences = std::make_unique<Gtk::Dialog>();
+    m_preferences->set_title("Preferences");
+    m_preferences->set_icon_name("lgl-games-launcher");
+    m_preferences->set_transient_for(*this);
+    m_preferences->set_modal(true);
+    m_preferences->set_default_size(480, -1);
+    m_preferences->set_hide_on_close(true);
+
+    GtkWidget* page = adw_preferences_page_new();
+    GtkWidget* group = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group), "Startup");
+    adw_preferences_group_set_description(
+        ADW_PREFERENCES_GROUP(group),
+        "Control how LGL Games Launcher starts with your desktop session.");
+
+    m_autostart_switch = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(m_autostart_switch),
+                                  "Start in tray on login");
+    adw_action_row_set_subtitle(
+        ADW_ACTION_ROW(m_autostart_switch),
+        "Start without opening a window; activate the tray icon when needed.");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), m_autostart_switch);
+
+    m_preferences_error = adw_action_row_new();
+    gtk_widget_add_css_class(m_preferences_error, "error");
+    gtk_widget_set_visible(m_preferences_error, false);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), m_preferences_error);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(group));
+    gtk_box_append(GTK_BOX(m_preferences->get_content_area()->gobj()), page);
+
+    g_signal_connect(
+        m_autostart_switch, "notify::active",
+        G_CALLBACK(+[](GObject* object, GParamSpec*, gpointer data) {
+          auto* self = static_cast<Window*>(data);
+          if (self->m_syncing_autostart_switch) {
+            return;
+          }
+          const bool requested = adw_switch_row_get_active(ADW_SWITCH_ROW(object));
+          std::string error;
+          const Autostart autostart;
+          if (!autostart.set_enabled(requested, &error)) {
+            self->m_syncing_autostart_switch = true;
+            adw_switch_row_set_active(ADW_SWITCH_ROW(object), autostart.enabled());
+            self->m_syncing_autostart_switch = false;
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(self->m_preferences_error),
+                                          error.c_str());
+            gtk_widget_set_visible(self->m_preferences_error, true);
+            return;
+          }
+          gtk_widget_set_visible(self->m_preferences_error, false);
+          if (requested) {
+            self->show_notice(
+                "LGL Games Launcher will start in the tray when you log in.");
+          }
+        }),
+        this);
+  }
+
+  const bool enabled = Autostart().enabled();
+  if (adw_switch_row_get_active(ADW_SWITCH_ROW(m_autostart_switch)) != enabled) {
+    m_syncing_autostart_switch = true;
+    adw_switch_row_set_active(ADW_SWITCH_ROW(m_autostart_switch), enabled);
+    m_syncing_autostart_switch = false;
+  }
+  gtk_widget_set_visible(m_preferences_error, false);
+  m_preferences->present();
 }
 
 void Window::apply_title_bar(bool system, bool runtime) {
