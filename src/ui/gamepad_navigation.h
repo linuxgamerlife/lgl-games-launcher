@@ -87,7 +87,10 @@ public:
 
   [[nodiscard]] NavigationScope scope() const;
   [[nodiscard]] InputMode input_mode() const { return m_input_mode; }
-  [[nodiscard]] GtkWidget* focused_control() const { return m_focus_control; }
+  [[nodiscard]] GtkWidget* focused_control() const;
+  // The result of the most recent action, exposed so regressions can assert
+  // that input is consumed truthfully.
+  [[nodiscard]] const NavOutcome& last_outcome() const { return m_last_outcome; }
   [[nodiscard]] const std::string& selected_game_id() const { return m_grid_game_id; }
   [[nodiscard]] unsigned int grid_column() const { return m_grid_column; }
   [[nodiscard]] unsigned int dropdown_value() const { return m_dropdown_value; }
@@ -105,6 +108,8 @@ private:
   };
 
   void apply_input_mode(InputMode mode);
+  void set_focus_control(GtkWidget* widget);
+  void refresh_focus_control();
   void focus_current_context();
   void ensure_page_focus();
   void sync_transient_scopes();
@@ -169,11 +174,13 @@ private:
   Gtk::Widget* m_filters_scope = nullptr;
   Gtk::Widget* m_details_scope = nullptr;
   GtkWidget* m_focus_control = nullptr;
+  GWeakRef m_focus_control_ref;
   GtkWidget* m_previous_control = nullptr;
   NavigationScope m_previous_scope = NavigationScope::None;
   NavigationScope m_filters_return_scope = NavigationScope::Grid;
   GtkWidget* m_filters_return_control = nullptr;
   InputMode m_input_mode = InputMode::Pointer;
+  NavOutcome m_last_outcome;
 
   std::string m_grid_game_id;
   unsigned int m_grid_column = 0;

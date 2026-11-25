@@ -7,9 +7,29 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace gameslauncher {
+
+// Startup snapshot of SDL gamepad setup. A complete no-input failure has to be
+// distinguishable from a navigation bug, so the summary names counts and the
+// SDL error detail.
+struct ControllerDiagnostics {
+  bool initialized = false;
+  int detected = 0;
+  int opened = 0;
+  int failed = 0;
+  std::string error;
+};
+
+[[nodiscard]] std::string controller_diagnostics_summary(
+    const ControllerDiagnostics& diagnostics);
+
+// Empty when at least one controller opened; otherwise a concise, non-modal
+// notice explaining that SDL, Steam Input or permissions may be the cause.
+[[nodiscard]] std::string controller_diagnostics_notice(
+    const ControllerDiagnostics& diagnostics);
 
 // Every controller action the window understands. `Count` is not an action.
 // The four directions stay first: held repeat applies to them only.
@@ -87,6 +107,9 @@ public:
   Controller& operator=(const Controller&) = delete;
 
   sigc::signal<void(ControllerAction)>& signal_action() { return m_action; }
+  [[nodiscard]] const ControllerDiagnostics& diagnostics() const {
+    return m_diagnostics;
+  }
 
 private:
   bool poll();
@@ -95,6 +118,7 @@ private:
 
   std::map<SDL_JoystickID, SDL_Gamepad*> m_gamepads;
   std::vector<SDL_JoystickID> m_open_failures;
+  ControllerDiagnostics m_diagnostics;
   ControllerMapper m_mapper;
   sigc::connection m_poll;
   sigc::signal<void(ControllerAction)> m_action;

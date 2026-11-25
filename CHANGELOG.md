@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [0.4.2-3] - 2026-11-25
+
+### Fixed
+
+- The first D-pad or stick direction that enters controller mode now moves focus immediately
+  instead of being discarded, while still applying exactly one movement.
+- B now leaves the library grid through history, closes popups and dialogs, leaves Details,
+  and exits Search consistently. Grid Back at the library root is a defined no-op.
+- Directional actions report Unhandled or Boundary when nothing moved, so scope transfers and
+  fallbacks are no longer blocked by silently consumed input.
+- A focused widget that is rebuilt away no longer leaves a raw pointer in controller focus;
+  focus is tracked through a weak reference.
+- The details paging suite fixture is deterministic in a full one-run test invocation.
+
+### Added
+
+- A one-line SDL gamepad startup summary with detected, opened and failed counts plus the SDL
+  error detail.
+- A non-modal, non-sticky notice when no controller is detected or every detected controller
+  fails to open, pointing at Steam Input and device permissions.
+
 ## [0.4.2-2] - 2026-11-25
 
 ### Changed

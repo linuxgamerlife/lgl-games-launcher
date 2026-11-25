@@ -105,9 +105,9 @@ popups and modal dialogs.
 
 | Input | Action |
 |---|---|
-| D-pad / left stick | Move focus. In the grid, Up and Down keep the column; the first row moves into the filters and the last row stays in the grid. |
+| D-pad / left stick | Move focus. The first direction also enters controller mode and moves immediately. In the grid, Up and Down keep the column; the first row moves into the filters and the last row stays in the grid. |
 | A | Activate, toggle, open or confirm the focused control. |
-| B | Close the current menu, dismiss a dialog, leave Details, or exit Search and return to the previous focus. |
+| B | Close the current menu, dismiss a dialog, leave Details, exit Search and return to the previous focus, or move back through library history. At the library root it is a safe no-op. |
 | X | Favourite the focused game tile. |
 | Y | Focus Search. B returns to the previous focus. |
 | LB / RB | History back and forward. |
@@ -129,6 +129,10 @@ LT/RT. A dialog whose default button is destructive is never confirmed by B.
 Controller prompts and a high-contrast focus ring appear after controller input. Moving the
 pointer or typing switches back to mouse/keyboard input; the next controller action resumes
 the last controller focus.
+
+Each launch logs a one-line SDL gamepad summary with detected, opened and failed counts. If no
+controller opens, a short in-window notice explains that the device may be claimed by Steam
+Input or blocked by permissions; that notice is not persistent and does not block the window.
 
 Text entry, including search and embedded WebKit sign-in pages, requires a keyboard in this
 phase. On-screen keyboard integration, remapping, Guide-button actions and multi-controller

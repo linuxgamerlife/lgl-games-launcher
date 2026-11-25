@@ -199,6 +199,14 @@ Window::Window(const Glib::RefPtr<Gtk::Application>& application,
   m_overlay.add_overlay(m_controller_prompt_revealer);
   set_child(m_overlay);
 
+  // Surface a complete controller setup failure once per launch, without
+  // blocking the window or nagging when a controller is working.
+  const std::string controller_notice =
+      controller_diagnostics_notice(m_controller.diagnostics());
+  if (!controller_notice.empty()) {
+    show_notice(controller_notice, true);
+  }
+
   GtkEventController* key = gtk_event_controller_key_new();
   g_signal_connect_swapped(key, "key-pressed",
                            G_CALLBACK(+[](Window* self) {

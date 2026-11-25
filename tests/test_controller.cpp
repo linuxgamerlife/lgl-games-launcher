@@ -1,15 +1,20 @@
 #include "platform/controller.h"
 #include "ui/gamepad_navigation.h"
 
+#include <SDL3/SDL.h>
 #include <glib.h>
 
 #include <array>
 #include <algorithm>
+#include <chrono>
+#include <string>
 #include <vector>
 
 namespace {
 
+using gameslauncher::Controller;
 using gameslauncher::ControllerAction;
+using gameslauncher::ControllerDiagnostics;
 using gameslauncher::ControllerMapper;
 using gameslauncher::ControllerState;
 
@@ -272,6 +277,85 @@ void test_grid_navigation() {
   g_assert_cmpuint(current, ==, 45);
 }
 
+void test_synthetic_sdl_event_reaches_controller() {
+  if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+    g_test_skip("SDL gamepad subsystem unavailable");
+    return;
+  }
+  {
+    Controller controller;
+    std::vector<ControllerAction> actions;
+    sigc::connection connection = controller.signal_action().connect(
+        [&actions](ControllerAction action) { actions.push_back(action); });
+
+    SDL_Event event{};
+    event.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    event.gbutton.which = 0;
+    event.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+    event.gbutton.down = true;
+    if (!SDL_PushEvent(&event)) {
+      connection.disconnect();
+      SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+      g_test_skip("SDL queue unavailable");
+      return;
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(500);
+    while (actions.empty() && std::chrono::steady_clock::now() < deadline) {
+      while (g_main_context_iteration(nullptr, false)) {
+      }
+      g_usleep(2'000);
+    }
+    connection.disconnect();
+    g_assert_true(has_action(actions, ControllerAction::Activate));
+  }
+  SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+}
+
+void test_diagnostics_summary_and_notice() {
+  ControllerDiagnostics diagnostics;
+  diagnostics.initialized = true;
+  diagnostics.detected = 2;
+  diagnostics.opened = 1;
+  diagnostics.failed = 1;
+  diagnostics.error = "Permission denied";
+
+  const std::string summary =
+      gameslauncher::controller_diagnostics_summary(diagnostics);
+  g_assert_nonnull(strstr(summary.c_str(), "detected=2"));
+  g_assert_nonnull(strstr(summary.c_str(), "opened=1"));
+  g_assert_nonnull(strstr(summary.c_str(), "failed=1"));
+  g_assert_nonnull(strstr(summary.c_str(), "Permission denied"));
+  g_assert_true(gameslauncher::controller_diagnostics_notice(diagnostics).empty());
+
+  diagnostics.opened = 0;
+  const std::string unopened =
+      gameslauncher::controller_diagnostics_notice(diagnostics);
+  g_assert_nonnull(strstr(unopened.c_str(), "could not be opened"));
+  g_assert_nonnull(strstr(unopened.c_str(), "Steam Input"));
+  g_assert_nonnull(strstr(unopened.c_str(), "permissions"));
+  g_assert_nonnull(strstr(unopened.c_str(), "Permission denied"));
+
+  diagnostics.detected = 0;
+  diagnostics.failed = 0;
+  diagnostics.error.clear();
+  const std::string absent =
+      gameslauncher::controller_diagnostics_notice(diagnostics);
+  g_assert_nonnull(strstr(absent.c_str(), "No controller detected"));
+  g_assert_nonnull(strstr(absent.c_str(), "Steam Input"));
+
+  diagnostics.initialized = false;
+  diagnostics.error = "SDL unavailable";
+  const std::string failed =
+      gameslauncher::controller_diagnostics_notice(diagnostics);
+  g_assert_nonnull(strstr(failed.c_str(), "could not start"));
+  g_assert_nonnull(strstr(failed.c_str(), "SDL unavailable"));
+  g_assert_nonnull(
+      strstr(gameslauncher::controller_diagnostics_summary(diagnostics).c_str(),
+             "SDL gamepad unavailable"));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -290,5 +374,8 @@ int main(int argc, char** argv) {
   g_test_add_func("/controller/repeat-reset", test_repeat_resets_on_direction_change);
   g_test_add_func("/controller/focus-geometry", test_focus_geometry);
   g_test_add_func("/controller/grid-navigation", test_grid_navigation);
+  g_test_add_func("/controller/synthetic-sdl-event",
+                  test_synthetic_sdl_event_reaches_controller);
+  g_test_add_func("/controller/diagnostics", test_diagnostics_summary_and_notice);
   return g_test_run();
 }

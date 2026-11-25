@@ -120,9 +120,10 @@ struct Fixture {
   }
   gameslauncher::LibraryView& library() { return window->library_view(); }
 
-  // The first controller action only establishes the logical focus.
+  // Enter controller mode without moving the grid cursor, so tests can assert
+  // an exact number of directional steps from position 0.
   void wake() {
-    window->handle_controller_action(ControllerAction::Down);
+    window->handle_controller_action(ControllerAction::Home);
     settle();
   }
 };
@@ -305,6 +306,81 @@ void test_grid_scope_bootstrap() {
   g_assert_cmpuint(assert_grid_focus(window), ==, target);
   const std::string target_title = model_string(window, target);
   g_assert_cmpstr(nav.selected_game_id().c_str(), ==, target_title.c_str());
+}
+
+void test_first_direction_moves_once() {
+  Fixture fixture(games(40));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  g_assert_true(nav.scope() == NavigationScope::None);
+  g_assert_true(nav.input_mode() == InputMode::Pointer);
+
+  const guint columns = fixture.library().controller_columns();
+  g_assert_cmpuint(columns, >=, 2);
+  const int target = move_target(0, 40, columns, ControllerAction::Down);
+  g_assert_cmpint(target, >, 0);
+
+  // The directional press that enters controller mode moves exactly one step;
+  // it is neither discarded nor applied twice.
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  g_assert_true(nav.input_mode() == InputMode::Controller);
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_cmpuint(assert_grid_focus(window), ==, static_cast<guint>(target));
+  g_assert_cmpuint(selected_position(window), ==, static_cast<guint>(target));
+  const std::string target_title = model_string(window, static_cast<guint>(target));
+  g_assert_cmpstr(nav.selected_game_id().c_str(), ==, target_title.c_str());
+}
+
+void test_grid_back_is_safe_and_truthful() {
+  Fixture fixture(games(30));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  fixture.wake();
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  const guint position = assert_grid_focus(window);
+  const std::string selected = nav.selected_game_id();
+
+  // At the library root Back is a defined no-op, reported as unhandled so it is
+  // not silently consumed by the grid scope.
+  window.handle_controller_action(ControllerAction::Back);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_true(nav.last_outcome().result == gameslauncher::NavResult::Unhandled);
+  g_assert_cmpuint(assert_grid_focus(window), ==, position);
+  g_assert_cmpstr(nav.selected_game_id().c_str(), ==, selected.c_str());
+
+  // With a details entry in history Back still returns to a stable library
+  // selection instead of dropping input inside the grid.
+  window.handle_controller_action(ControllerAction::Activate);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Details);
+  window.handle_controller_action(ControllerAction::Back);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_cmpuint(assert_grid_focus(window), ==, position);
+  g_assert_cmpstr(nav.selected_game_id().c_str(), ==, selected.c_str());
+
+  window.handle_controller_action(ControllerAction::Back);
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Grid);
+  g_assert_true(nav.last_outcome().result == gameslauncher::NavResult::Unhandled);
+  g_assert_cmpuint(assert_grid_focus(window), ==, position);
+}
+
+void test_details_empty_collect_is_unhandled() {
+  Fixture fixture(games(10));
+  Window& window = fixture.w();
+  auto& nav = fixture.nav();
+  // Force the Details scope while the page is not mapped, so collecting its
+  // controls yields nothing.
+  nav.set_details_page("missing-game");
+  settle();
+  g_assert_true(nav.scope() == NavigationScope::Details);
+  window.handle_controller_action(ControllerAction::Down);
+  settle();
+  g_assert_true(nav.last_outcome().result == gameslauncher::NavResult::Unhandled);
 }
 
 void test_grid_rows_at_multiple_column_counts() {
@@ -562,7 +638,9 @@ void test_search_entry_and_exit() {
 }
 
 void test_paging_grid_and_details() {
-  Fixture fixture(games(120), 900, 620);
+  // A short window keeps the details page genuinely scrollable regardless of
+  // artwork or metadata that a previous test may have cached.
+  Fixture fixture(games(120), 900, 420);
   Window& window = fixture.w();
   auto& nav = fixture.nav();
   fixture.wake();
@@ -586,15 +664,18 @@ void test_paging_grid_and_details() {
   g_assert_nonnull(scroller);
   GtkAdjustment* adjustment =
       gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
-  g_assert_cmpfloat(gtk_adjustment_get_upper(adjustment), >,
-                    gtk_adjustment_get_page_size(adjustment));
+  g_assert_true(wait_until([adjustment] {
+    return gtk_adjustment_get_upper(adjustment) >
+           gtk_adjustment_get_page_size(adjustment);
+  }));
   g_assert_cmpfloat(gtk_adjustment_get_value(adjustment), ==, 0.0);
   window.handle_controller_action(ControllerAction::PageDown);
-  settle();
-  g_assert_cmpfloat(gtk_adjustment_get_value(adjustment), >, 0.0);
+  g_assert_true(wait_until(
+      [adjustment] { return gtk_adjustment_get_value(adjustment) > 0.0; }));
   window.handle_controller_action(ControllerAction::PageUp);
-  settle();
-  g_assert_cmpfloat(gtk_adjustment_get_value(adjustment), ==, 0.0);
+  g_assert_true(wait_until([adjustment] {
+    return gtk_adjustment_get_value(adjustment) == 0.0;
+  }));
 }
 
 void test_start_menu_toggle() {
@@ -954,6 +1035,12 @@ int main(int argc, char** argv) {
   g_test_init(&argc, &argv, nullptr);
 
   g_test_add_func("/controller-window/grid-scope", test_grid_scope_bootstrap);
+  g_test_add_func("/controller-window/first-direction",
+                  test_first_direction_moves_once);
+  g_test_add_func("/controller-window/grid-back",
+                  test_grid_back_is_safe_and_truthful);
+  g_test_add_func("/controller-window/details-empty",
+                  test_details_empty_collect_is_unhandled);
   g_test_add_func("/controller-window/grid-columns",
                   test_grid_rows_at_multiple_column_counts);
   g_test_add_func("/controller-window/boundaries",

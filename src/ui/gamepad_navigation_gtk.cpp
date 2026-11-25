@@ -72,8 +72,9 @@ GtkWidget* peek_weak(GWeakRef& reference) {
   if (object == nullptr) {
     return nullptr;
   }
+  GtkWidget* widget = GTK_IS_WIDGET(object) ? GTK_WIDGET(object) : nullptr;
   g_object_unref(object);
-  return GTK_IS_WIDGET(object) ? GTK_WIDGET(object) : nullptr;
+  return widget;
 }
 
 double centre_x(const FocusRect& rect) { return rect.x + rect.width / 2.0; }
@@ -98,12 +99,14 @@ GamepadNavigation::GamepadNavigation(Gtk::Widget& root, LibraryView& library,
   g_weak_ref_init(&m_popup_surface, nullptr);
   g_weak_ref_init(&m_popup_opener, nullptr);
   g_weak_ref_init(&m_modal_window, nullptr);
+  g_weak_ref_init(&m_focus_control_ref, nullptr);
 }
 
 GamepadNavigation::~GamepadNavigation() {
   g_weak_ref_clear(&m_popup_surface);
   g_weak_ref_clear(&m_popup_opener);
   g_weak_ref_clear(&m_modal_window);
+  g_weak_ref_clear(&m_focus_control_ref);
 }
 
 void GamepadNavigation::set_header_scope(Gtk::Widget& header) {
@@ -132,36 +135,30 @@ NavigationScope GamepadNavigation::scope() const {
 // Entry point and input mode
 
 void GamepadNavigation::handle(ControllerAction action) {
-  bool resumed = false;
+  // A stale focus pointer from a rebuilt Details page must be resolved before
+  // any handler dereferences it.
+  refresh_focus_control();
   if (m_input_mode != InputMode::Controller) {
-    const bool had_logical_focus = m_focus_control != nullptr;
     apply_input_mode(InputMode::Controller);
     sync_transient_scopes();
     focus_current_context();
-    resumed = !had_logical_focus;
   } else {
     sync_transient_scopes();
-  }
-  if (resumed && (action == ControllerAction::Up || action == ControllerAction::Down ||
-                  action == ControllerAction::Left || action == ControllerAction::Right)) {
-    // The first directional press establishes the logical focus; subsequent
-    // actions act on it. Non-directional actions act immediately after focus.
-    return;
   }
   ensure_page_focus();
 
   const NavigationScope active = scope();
   if (active == NavigationScope::Popup) {
-    const NavOutcome outcome = handle_popup(action);
-    if (outcome.result == NavResult::Boundary) {
-      apply_transition(outcome.transition);
+    m_last_outcome = handle_popup(action);
+    if (m_last_outcome.result == NavResult::Boundary) {
+      apply_transition(m_last_outcome.transition);
     }
     return;
   }
   if (active == NavigationScope::Modal) {
-    const NavOutcome outcome = handle_modal(action);
-    if (outcome.result == NavResult::Boundary) {
-      apply_transition(outcome.transition);
+    m_last_outcome = handle_modal(action);
+    if (m_last_outcome.result == NavResult::Boundary) {
+      apply_transition(m_last_outcome.transition);
     }
     return;
   }
@@ -170,20 +167,41 @@ void GamepadNavigation::handle(ControllerAction action) {
   if ((action == ControllerAction::Left || action == ControllerAction::Right ||
        action == ControllerAction::PageUp || action == ControllerAction::PageDown) &&
       adjust_range(action)) {
+    m_last_outcome = NavOutcome::handled();
     return;
   }
   if (handle_global(action)) {
+    m_last_outcome = NavOutcome::handled();
     sync_transient_scopes();
     return;
   }
-  const NavOutcome outcome = dispatch(action);
-  if (outcome.result == NavResult::Boundary) {
-    apply_transition(outcome.transition);
+  m_last_outcome = dispatch(action);
+  if (m_last_outcome.result == NavResult::Boundary) {
+    apply_transition(m_last_outcome.transition);
   }
   sync_transient_scopes();
   // Popovers can map one frame after activation; re-check even when the
   // handler reports unhandled so the first directional press works.
   schedule_scope_sync();
+}
+
+void GamepadNavigation::set_focus_control(GtkWidget* widget) {
+  m_focus_control = widget;
+  g_weak_ref_set(&m_focus_control_ref,
+                 widget != nullptr ? G_OBJECT(widget) : nullptr);
+}
+
+void GamepadNavigation::refresh_focus_control() {
+  GtkWidget* live = peek_weak(m_focus_control_ref);
+  if (live == nullptr) {
+    m_focus_control = nullptr;
+  } else {
+    m_focus_control = live;
+  }
+}
+
+GtkWidget* GamepadNavigation::focused_control() const {
+  return peek_weak(const_cast<GWeakRef&>(m_focus_control_ref));
 }
 
 void GamepadNavigation::apply_input_mode(InputMode mode) {
@@ -224,7 +242,7 @@ void GamepadNavigation::focus_current_context() {
       std::vector<GtkWidget*> controls;
       collect_controls(popover, controls);
       if (!controls.empty()) {
-        m_focus_control = controls.front();
+        set_focus_control(controls.front());
         gtk_widget_grab_focus(m_focus_control);
       }
     }
@@ -246,7 +264,7 @@ void GamepadNavigation::focus_current_context() {
     if (!m_library.controller_focus_game(m_grid_game_id)) {
       m_library.controller_focus_column(m_grid_column);
     }
-    m_focus_control = m_library.grid_widget().gobj();
+    set_focus_control(m_library.grid_widget().gobj());
     sync_grid_cursor();
     return;
   }
@@ -275,7 +293,7 @@ void GamepadNavigation::set_library_page() {
     sync_grid_cursor();
   }
   m_scope = NavigationScope::Grid;
-  m_focus_control = m_library.grid_widget().gobj();
+  set_focus_control(m_library.grid_widget().gobj());
   m_library.controller_set_active(m_input_mode == InputMode::Controller);
   if (m_input_mode == InputMode::Controller) {
     if (!m_library.controller_focus_game(m_grid_game_id)) {
@@ -293,11 +311,11 @@ void GamepadNavigation::set_details_page(const std::string& app_id) {
   }
   m_scope = NavigationScope::Details;
   m_library.controller_set_active(false);
-  m_focus_control = nullptr;
+  set_focus_control(nullptr);
   if (m_details_scope != nullptr) {
     std::vector<ControlGeometry> controls = collect(m_details_scope->gobj());
     if (!controls.empty()) {
-      m_focus_control = controls.front().widget;
+      set_focus_control(controls.front().widget);
     }
   }
   if (m_input_mode == InputMode::Controller && m_focus_control != nullptr) {
@@ -404,7 +422,7 @@ void GamepadNavigation::sync_popup(GtkWidget* popover) {
     m_dropdown_opener = opener;
     m_dropdown_pre_value = gtk_drop_down_get_selected(GTK_DROP_DOWN(opener));
     m_dropdown_value = m_dropdown_pre_value;
-    m_focus_control = GTK_WIDGET(opener);
+    set_focus_control(GTK_WIDGET(opener));
     focus_popup_row(m_dropdown_value);
     return;
   }
@@ -422,7 +440,7 @@ void GamepadNavigation::sync_popup(GtkWidget* popover) {
     chosen = controls.front();
   }
   if (chosen != nullptr) {
-    m_focus_control = chosen;
+    set_focus_control(chosen);
     gtk_widget_grab_focus(chosen);
   }
 }
@@ -440,10 +458,10 @@ void GamepadNavigation::sync_modal(GtkWindow* modal) {
 
   std::vector<ControlGeometry> controls = collect(GTK_WIDGET(modal));
   if (!controls.empty()) {
-    m_focus_control = controls.front().widget;
+    set_focus_control(controls.front().widget);
     gtk_widget_grab_focus(m_focus_control);
   } else {
-    m_focus_control = nullptr;
+    set_focus_control(nullptr);
   }
 }
 
@@ -468,12 +486,11 @@ void GamepadNavigation::leave_popup() {
   // A popup opened inside a modal dialog restores focus inside that dialog so
   // the modal keeps trapping input.
   if (GtkWindow* modal = active_modal()) {
-    m_focus_control = return_control;
+    set_focus_control(return_control);
     if (m_focus_control == nullptr ||
         !gtk_widget_is_ancestor(m_focus_control, GTK_WIDGET(modal))) {
       std::vector<ControlGeometry> controls = collect(GTK_WIDGET(modal));
-      m_focus_control =
-          controls.empty() ? nullptr : controls.front().widget;
+      set_focus_control(controls.empty() ? nullptr : controls.front().widget);
     }
     (void)modal;
     if (m_focus_control != nullptr) {
@@ -484,7 +501,7 @@ void GamepadNavigation::leave_popup() {
 
   m_scope = return_scope;
   if (m_scope == NavigationScope::Grid) {
-    m_focus_control = m_library.grid_widget().gobj();
+    set_focus_control(m_library.grid_widget().gobj());
     m_library.controller_set_active(m_input_mode == InputMode::Controller);
     if (!m_library.controller_focus_game(m_grid_game_id)) {
       m_library.controller_focus_column(m_grid_column);
@@ -493,7 +510,7 @@ void GamepadNavigation::leave_popup() {
     return;
   }
   m_library.controller_set_active(false);
-  m_focus_control = return_control;
+  set_focus_control(return_control);
   if (m_focus_control == nullptr ||
       !gtk_widget_get_mapped(m_focus_control)) {
     GtkWidget* scope_widget =
@@ -517,7 +534,7 @@ void GamepadNavigation::leave_modal() {
   if (m_scope == NavigationScope::Grid) {
     m_grid_game_id = m_modal_return_game;
     m_grid_column = m_modal_return_column;
-    m_focus_control = m_library.grid_widget().gobj();
+    set_focus_control(m_library.grid_widget().gobj());
     m_library.controller_set_active(m_input_mode == InputMode::Controller);
     if (!m_library.controller_focus_game(m_grid_game_id)) {
       m_library.controller_focus_column(m_grid_column);
@@ -526,7 +543,7 @@ void GamepadNavigation::leave_modal() {
     return;
   }
   m_library.controller_set_active(false);
-  m_focus_control = m_modal_return_control;
+  set_focus_control(m_modal_return_control);
   if (m_focus_control != nullptr && gtk_widget_get_mapped(m_focus_control)) {
     gtk_widget_grab_focus(m_focus_control);
   }
@@ -539,7 +556,7 @@ void GamepadNavigation::sync_grid_cursor() {
   }
   m_grid_column = cursor.column;
   if (m_scope == NavigationScope::Grid) {
-    m_focus_control = m_library.grid_widget().gobj();
+    set_focus_control(m_library.grid_widget().gobj());
   }
 }
 
@@ -564,15 +581,16 @@ NavOutcome GamepadNavigation::dispatch(ControllerAction action) {
 NavOutcome GamepadNavigation::handle_header(ControllerAction action) {
   switch (action) {
     case ControllerAction::Up:
-      return NavOutcome::handled();
+      return NavOutcome::unhandled();
     case ControllerAction::Down:
       return NavOutcome::boundary(NavTransition::HeaderToGrid);
     case ControllerAction::Left:
     case ControllerAction::Right:
-      if (m_header_scope != nullptr) {
-        (void)move_within(m_header_scope->gobj(), action);
+      if (m_header_scope != nullptr &&
+          move_within(m_header_scope->gobj(), action)) {
+        return NavOutcome::handled();
       }
-      return NavOutcome::handled();
+      return NavOutcome::unhandled();
     case ControllerAction::Activate:
       if (activate_control(m_focus_control)) {
         sync_transient_scopes();
@@ -590,10 +608,11 @@ NavOutcome GamepadNavigation::handle_filters(ControllerAction action) {
   switch (action) {
     case ControllerAction::Left:
     case ControllerAction::Right:
-      if (m_filters_scope != nullptr) {
-        (void)move_within(m_filters_scope->gobj(), action);
+      if (m_filters_scope != nullptr &&
+          move_within(m_filters_scope->gobj(), action)) {
+        return NavOutcome::handled();
       }
-      return NavOutcome::handled();
+      return NavOutcome::unhandled();
     case ControllerAction::Up:
       if (m_filters_scope != nullptr &&
           move_within(m_filters_scope->gobj(), action)) {
@@ -625,8 +644,13 @@ NavOutcome GamepadNavigation::handle_grid(ControllerAction action) {
     case ControllerAction::Left:
     case ControllerAction::Right: {
       sync_grid_cursor();
-      (void)m_library.controller_move(m_grid_game_id, m_grid_column, action);
+      const std::string before = m_grid_game_id;
+      const GridMove move =
+          m_library.controller_move(m_grid_game_id, m_grid_column, action);
       sync_grid_cursor();
+      if (move == GridMove::Unavailable || m_grid_game_id == before) {
+        return NavOutcome::unhandled();
+      }
       return NavOutcome::handled();
     }
     case ControllerAction::Up: {
@@ -636,13 +660,21 @@ NavOutcome GamepadNavigation::handle_grid(ControllerAction action) {
       if (move == GridMove::TopBoundary) {
         return NavOutcome::boundary(NavTransition::GridToFilters);
       }
+      if (move == GridMove::Unavailable) {
+        return NavOutcome::unhandled();
+      }
       sync_grid_cursor();
       return NavOutcome::handled();
     }
     case ControllerAction::Down: {
       sync_grid_cursor();
-      (void)m_library.controller_move(m_grid_game_id, m_grid_column, action);
+      const std::string before = m_grid_game_id;
+      const GridMove move =
+          m_library.controller_move(m_grid_game_id, m_grid_column, action);
       sync_grid_cursor();
+      if (move == GridMove::Unavailable || m_grid_game_id == before) {
+        return NavOutcome::unhandled();
+      }
       return NavOutcome::handled();
     }
     case ControllerAction::Activate:
@@ -656,6 +688,12 @@ NavOutcome GamepadNavigation::handle_grid(ControllerAction action) {
       }
       toggle_selected_favourite();
       return NavOutcome::handled();
+    case ControllerAction::Back:
+      // Library Back follows the existing history action. At the root it is a
+      // defined no-op, so report it as unhandled instead of consuming input.
+      activate_history(ControllerAction::Previous);
+      return scope() == NavigationScope::Grid ? NavOutcome::unhandled()
+                                              : NavOutcome::handled();
     default:
       return NavOutcome::unhandled();
   }
@@ -667,10 +705,11 @@ NavOutcome GamepadNavigation::handle_details(ControllerAction action) {
     case ControllerAction::Down:
     case ControllerAction::Left:
     case ControllerAction::Right:
-      if (m_details_scope != nullptr) {
-        (void)move_within(m_details_scope->gobj(), action);
+      if (m_details_scope != nullptr &&
+          move_within(m_details_scope->gobj(), action)) {
+        return NavOutcome::handled();
       }
-      return NavOutcome::handled();
+      return NavOutcome::unhandled();
     case ControllerAction::Activate:
       if (activate_control(m_focus_control)) {
         sync_transient_scopes();
@@ -695,19 +734,23 @@ NavOutcome GamepadNavigation::handle_popup(ControllerAction action) {
     case ControllerAction::Up:
     case ControllerAction::Down:
       if (m_dropdown_opener != nullptr) {
-        (void)move_dropdown(action);
-      } else if (GtkWidget* surface = popup_widget()) {
-        (void)move_within(surface, action);
+        return move_dropdown(action) ? NavOutcome::handled()
+                                     : NavOutcome::unhandled();
       }
-      return NavOutcome::handled();
+      if (GtkWidget* surface = popup_widget()) {
+        return move_within(surface, action) ? NavOutcome::handled()
+                                            : NavOutcome::unhandled();
+      }
+      return NavOutcome::unhandled();
     case ControllerAction::Left:
     case ControllerAction::Right:
       if (m_dropdown_opener == nullptr) {
         if (GtkWidget* surface = popup_widget()) {
-          (void)move_within(surface, action);
+          return move_within(surface, action) ? NavOutcome::handled()
+                                              : NavOutcome::unhandled();
         }
       }
-      return NavOutcome::handled();
+      return NavOutcome::unhandled();
     case ControllerAction::Activate:
       if (m_dropdown_opener != nullptr) {
         (void)commit_dropdown();
@@ -737,11 +780,11 @@ NavOutcome GamepadNavigation::handle_modal(ControllerAction action) {
     case ControllerAction::Down:
     case ControllerAction::Left:
     case ControllerAction::Right:
-      (void)move_within(GTK_WIDGET(modal), action);
-      return NavOutcome::handled();
+      return move_within(GTK_WIDGET(modal), action) ? NavOutcome::handled()
+                                                    : NavOutcome::unhandled();
     case ControllerAction::Activate:
-      (void)activate_control(m_focus_control);
-      return NavOutcome::handled();
+      return activate_control(m_focus_control) ? NavOutcome::handled()
+                                               : NavOutcome::unhandled();
     case ControllerAction::Back:
       return NavOutcome::boundary(NavTransition::CloseModal);
     default:
@@ -804,7 +847,7 @@ void GamepadNavigation::apply_transition(NavTransition transition) {
       m_scope = NavigationScope::Grid;
       m_library.controller_set_active(true);
       m_library.controller_focus_column(grid_column_for_x(x));
-      m_focus_control = m_library.grid_widget().gobj();
+      set_focus_control(m_library.grid_widget().gobj());
       sync_grid_cursor();
       break;
     }
@@ -842,7 +885,7 @@ void GamepadNavigation::apply_transition(NavTransition transition) {
       if (!m_library.controller_focus_game(m_grid_game_id)) {
         m_library.controller_focus_column(m_grid_column);
       }
-      m_focus_control = m_library.grid_widget().gobj();
+      set_focus_control(m_library.grid_widget().gobj());
       sync_grid_cursor();
       m_library_requested.emit();
       sync_grid_cursor();
@@ -857,14 +900,14 @@ void GamepadNavigation::apply_transition(NavTransition transition) {
         if (!m_library.controller_focus_game(m_grid_game_id)) {
           m_library.controller_focus_column(m_grid_column);
         }
-        m_focus_control = m_library.grid_widget().gobj();
+        set_focus_control(m_library.grid_widget().gobj());
         sync_grid_cursor();
         break;
       }
       m_scope = target;
       m_library.controller_set_active(false);
       if (control != nullptr && gtk_widget_get_mapped(control)) {
-        m_focus_control = control;
+        set_focus_control(control);
         gtk_widget_grab_focus(control);
       } else {
         GtkWidget* scope_widget =
@@ -906,7 +949,7 @@ void GamepadNavigation::enter_search() {
   }
   m_scope = NavigationScope::Filters;
   m_library.controller_set_active(false);
-  m_focus_control = search.gobj();
+  set_focus_control(search.gobj());
   gtk_widget_grab_focus(search.gobj());
 }
 
@@ -924,7 +967,7 @@ void GamepadNavigation::enter_filters() {
   std::vector<ControlGeometry> controls = collect(m_filters_scope->gobj());
   for (const ControlGeometry& control : controls) {
     if (!GTK_IS_ENTRY(control.widget) && !GTK_IS_SEARCH_ENTRY(control.widget)) {
-      m_focus_control = control.widget;
+      set_focus_control(control.widget);
       gtk_widget_grab_focus(control.widget);
       return;
     }
@@ -952,7 +995,7 @@ void GamepadNavigation::activate_home() {
   m_scope = NavigationScope::Grid;
   m_library.controller_set_active(true);
   m_library.controller_focus_column(0);
-  m_focus_control = m_library.grid_widget().gobj();
+  set_focus_control(m_library.grid_widget().gobj());
   sync_grid_cursor();
 }
 
@@ -1082,7 +1125,7 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
     }
   }
   if (current_row < 0) {
-    m_focus_control = controls.front().widget;
+    set_focus_control(controls.front().widget);
     gtk_widget_grab_focus(m_focus_control);
     return true;
   }
@@ -1091,9 +1134,10 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
     const Row& row = rows[static_cast<std::size_t>(current_row)];
     const int next = current_item + (direction == ControllerAction::Right ? 1 : -1);
     if (next < 0 || next >= static_cast<int>(row.items.size())) {
-      return true;
+      // The edge of a row is a boundary, not consumed input.
+      return false;
     }
-    m_focus_control = controls[row.items[static_cast<std::size_t>(next)]].widget;
+    set_focus_control(controls[row.items[static_cast<std::size_t>(next)]].widget);
     gtk_widget_grab_focus(m_focus_control);
     return true;
   }
@@ -1119,7 +1163,7 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
   if (best < 0) {
     return false;
   }
-  m_focus_control = controls[static_cast<std::size_t>(best)].widget;
+  set_focus_control(controls[static_cast<std::size_t>(best)].widget);
   gtk_widget_grab_focus(m_focus_control);
   return true;
 }
@@ -1129,7 +1173,7 @@ bool GamepadNavigation::focus_first_control(GtkWidget* scope) {
   if (controls.empty()) {
     return false;
   }
-  m_focus_control = controls.front().widget;
+  set_focus_control(controls.front().widget);
   gtk_widget_grab_focus(m_focus_control);
   return true;
 }
@@ -1149,7 +1193,7 @@ bool GamepadNavigation::focus_nearest_control(GtkWidget* scope, double x) {
       best_score = score;
     }
   }
-  m_focus_control = best->widget;
+  set_focus_control(best->widget);
   gtk_widget_grab_focus(m_focus_control);
   return true;
 }
@@ -1158,7 +1202,7 @@ bool GamepadNavigation::focus_grid_column(double x) {
   if (!m_library.controller_focus_column(grid_column_for_x(x))) {
     return false;
   }
-  m_focus_control = m_library.grid_widget().gobj();
+  set_focus_control(m_library.grid_widget().gobj());
   sync_grid_cursor();
   return true;
 }
@@ -1190,9 +1234,9 @@ bool GamepadNavigation::adjust_range(ControllerAction action) {
       delta = -delta;
     }
   }
-  gtk_adjustment_set_value(adjustment,
-                           gtk_adjustment_get_value(adjustment) + delta);
-  return true;
+  const double before = gtk_adjustment_get_value(adjustment);
+  gtk_adjustment_set_value(adjustment, before + delta);
+  return gtk_adjustment_get_value(adjustment) != before;
 }
 
 bool GamepadNavigation::activate_control(GtkWidget* widget) {
@@ -1255,6 +1299,9 @@ bool GamepadNavigation::move_dropdown(ControllerAction action) {
   int next = static_cast<int>(m_dropdown_value) +
              (action == ControllerAction::Down ? 1 : -1);
   next = std::clamp(next, 0, static_cast<int>(count) - 1);
+  if (static_cast<unsigned int>(next) == m_dropdown_value) {
+    return false;
+  }
   m_dropdown_value = static_cast<unsigned int>(next);
   focus_popup_row(m_dropdown_value);
   return true;

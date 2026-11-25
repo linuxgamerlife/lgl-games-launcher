@@ -10,6 +10,11 @@
 namespace gameslauncher {
 namespace {
 
+std::string sdl_error_detail() {
+  const char* error = SDL_GetError();
+  return error != nullptr && error[0] != '\0' ? std::string(error) : std::string();
+}
+
 std::size_t index(ControllerAction action) {
   return static_cast<std::size_t>(action);
 }
@@ -231,17 +236,62 @@ std::vector<ControllerAction> ControllerMapper::update(const ControllerState& st
   return actions;
 }
 
+std::string controller_diagnostics_summary(
+    const ControllerDiagnostics& diagnostics) {
+  std::string summary =
+      diagnostics.initialized ? "SDL gamepad ready" : "SDL gamepad unavailable";
+  summary += ": detected=" + std::to_string(diagnostics.detected) +
+             " opened=" + std::to_string(diagnostics.opened) +
+             " failed=" + std::to_string(diagnostics.failed);
+  if (!diagnostics.error.empty()) {
+    summary += "; " + diagnostics.error;
+  }
+  return summary;
+}
+
+std::string controller_diagnostics_notice(
+    const ControllerDiagnostics& diagnostics) {
+  if (diagnostics.initialized && diagnostics.opened > 0) {
+    return {};
+  }
+  const std::string hint =
+      " If a controller is connected, Steam Input or device permissions may be "
+      "holding or blocking it.";
+  if (!diagnostics.initialized) {
+    std::string notice = "Controller support could not start";
+    if (!diagnostics.error.empty()) {
+      notice += ": " + diagnostics.error;
+    }
+    return notice + "." + hint;
+  }
+  if (diagnostics.detected == 0) {
+    return "No controller detected." + hint;
+  }
+  std::string notice = "Controller detected but could not be opened";
+  if (!diagnostics.error.empty()) {
+    notice += ": " + diagnostics.error;
+  }
+  return notice + "." + hint;
+}
+
 Controller::Controller() {
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+    m_diagnostics.error = sdl_error_detail();
     g_warning("Could not initialize SDL gamepad support: %s", SDL_GetError());
+    g_message("%s", controller_diagnostics_summary(m_diagnostics).c_str());
     return;
   }
+  m_diagnostics.initialized = true;
   int count = 0;
   SDL_JoystickID* ids = SDL_GetGamepads(&count);
+  m_diagnostics.detected = count;
   for (int i = 0; i < count; ++i) {
     open_gamepad(ids[i]);
   }
   SDL_free(ids);
+  m_diagnostics.opened = static_cast<int>(m_gamepads.size());
+  m_diagnostics.failed = static_cast<int>(m_open_failures.size());
+  g_message("%s", controller_diagnostics_summary(m_diagnostics).c_str());
   m_poll = Glib::signal_timeout().connect(sigc::mem_fun(*this, &Controller::poll), 16);
 }
 
@@ -264,6 +314,10 @@ void Controller::open_gamepad(SDL_JoystickID id) {
     std::erase(m_open_failures, id);
   } else if (std::find(m_open_failures.begin(), m_open_failures.end(), id) ==
              m_open_failures.end()) {
+    const std::string detail = sdl_error_detail();
+    if (m_diagnostics.error.empty()) {
+      m_diagnostics.error = detail;
+    }
     g_warning("Could not open SDL gamepad %u: %s", id, SDL_GetError());
     m_open_failures.push_back(id);
   }
@@ -276,7 +330,8 @@ void Controller::close_gamepad(SDL_JoystickID id) {
     m_gamepads.erase(found);
   }
   m_mapper.disconnect(id);
-  std::erase(m_open_failures, id);
+  // Keep the failure record so a reconnect loop does not repeat the warning.
+  // A successful open clears it.
 }
 
 bool Controller::poll() {
