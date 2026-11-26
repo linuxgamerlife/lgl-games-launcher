@@ -76,6 +76,14 @@ the session, the cache and the owned entries.
   Secret Service is available.
 - **Achievements are unavailable.** The Steam profile must be public; private profiles
   return no achievement data.
+- **Controller focus is stuck, jumps or disappears.** Start LGL with `LGL_CONTROLLER_DEBUG=1`
+  to log the registered scopes at startup and one compact `[lgl-nav]` line per controller
+  action to stderr: input mode, current and target scope, the focused control and its state,
+  any popup or dialog, the candidate count and chosen candidate for directional moves, the
+  outcome and the resulting focus. Add `LGL_CONTROLLER_LOG=/path/to/file` to append the same
+  lines to a file created with mode 0600 instead of stderr. Both variables are read once at
+  startup; without `LGL_CONTROLLER_DEBUG=1` nothing is logged and no file is written. The log
+  records decisions and never changes them.
 
 ## Keyboard shortcuts
 

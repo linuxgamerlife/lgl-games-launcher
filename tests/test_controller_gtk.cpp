@@ -1,18 +1,23 @@
 #include "core/library.h"
 #include "ui/gamepad_navigation.h"
 #include "ui/library_view.h"
+#include "ui/navigation_debug.h"
 #include "ui/window.h"
 
 #include <adwaita.h>
 #include <gtkmm/application.h>
+#include <gtkmm/button.h>
 #include <gtkmm/dialog.h>
 #include <gtkmm/stringlist.h>
 
 #include <glib.h>
 
+#include <sys/stat.h>
+
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iomanip>
 #include <memory>
@@ -1208,6 +1213,53 @@ void test_input_mode_handoff() {
   g_assert_cmpstr(selected.c_str(), !=, nav.selected_game_id().c_str());
 }
 
+void test_navigation_debug_channel() {
+  const std::string disabled_path = temp_root + "/nav-debug-disabled.log";
+  gameslauncher::NavigationDebugLog disabled{
+      gameslauncher::NavigationDebugConfig{false, disabled_path}};
+  g_assert_false(disabled.enabled());
+  g_assert_false(disabled.write("must not be written"));
+  g_assert_false(std::filesystem::exists(disabled_path));
+
+  const std::string path = temp_root + "/nav-debug.log";
+  {
+    gameslauncher::NavigationDebugLog log{
+        gameslauncher::NavigationDebugConfig{true, path}};
+    g_assert_true(log.enabled());
+    g_assert_true(log.write("scope=header registered root=GtkHeaderBar"));
+    g_assert_true(log.write("action=right scope=header"));
+  }
+  struct stat info {};
+  g_assert_cmpint(::stat(path.c_str(), &info), ==, 0);
+  g_assert_cmpuint(info.st_mode & 0777, ==, 0600);
+
+  std::ifstream input(path);
+  std::string line;
+  g_assert_true(std::getline(input, line));
+  g_assert_cmpstr(line.c_str(), ==,
+                  "[lgl-nav] scope=header registered root=GtkHeaderBar");
+  g_assert_true(std::getline(input, line));
+  g_assert_cmpstr(line.c_str(), ==, "[lgl-nav] action=right scope=header");
+  g_assert_false(std::getline(input, line));
+
+  const std::string none = gameslauncher::describe_widget(nullptr);
+  g_assert_cmpstr(none.c_str(), ==, "none");
+  const std::string rect = gameslauncher::describe_rect(1, 2, 30, 40);
+  g_assert_cmpstr(rect.c_str(), ==, "(1,2,30,40)");
+
+  Gtk::Button button;
+  button.set_label("Refresh");
+  button.add_css_class("gl-action");
+  const std::string description =
+      gameslauncher::describe_widget(GTK_WIDGET(button.gobj()));
+  g_assert_true(description.find("GtkButton") != std::string::npos);
+  g_assert_true(description.find("gl-action") != std::string::npos);
+  g_assert_true(description.find("[label=\"Refresh\"]") != std::string::npos);
+  g_assert_true(description.find("[mapped=0]") != std::string::npos);
+  g_assert_true(description.find("[sensitive=1]") != std::string::npos);
+  g_assert_true(description.find("[focusable=1]") != std::string::npos);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1256,6 +1308,7 @@ int main(int argc, char** argv) {
   g_test_add_func("/controller-window/about-close",
                   test_about_close_affordance_and_version);
   g_test_add_func("/controller-window/input-handoff", test_input_mode_handoff);
+  g_test_add_func("/controller-window/nav-debug", test_navigation_debug_channel);
 
   const int status = g_test_run();
   std::error_code error;

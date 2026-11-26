@@ -73,6 +73,7 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 - Keep grid selection and native list-item focus synchronized through scrolling and virtualization
 - Activate wrapped GTK and Adwaita controls by their semantic control
 - Automated CTest and sanitizer verification only; physical controller and KineticWE checks remain manual release-gate work
+- Add opt-in LGL_CONTROLLER_DEBUG controller navigation diagnostics with optional LGL_CONTROLLER_LOG file output
 
 * Wed Nov 25 2026 LinuxGamerLife - 0.4.1-1
 - Replace tray startup with an app-managed minimized window on login

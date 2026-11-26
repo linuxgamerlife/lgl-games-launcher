@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/controller.h"
+#include "ui/navigation_debug.h"
 
 #include <gtkmm/widget.h>
 #include <sigc++/signal.h>
@@ -50,6 +51,13 @@ enum class NavTransition {
 };
 
 enum class InputMode { Pointer, Controller };
+
+// Stable names for the opt-in controller diagnostics.
+[[nodiscard]] const char* action_name(ControllerAction action);
+[[nodiscard]] const char* scope_name(NavigationScope scope);
+[[nodiscard]] const char* input_mode_name(InputMode mode);
+[[nodiscard]] const char* nav_result_name(NavResult result);
+[[nodiscard]] const char* nav_transition_name(NavTransition transition);
 
 struct NavOutcome {
   NavResult result = NavResult::Unhandled;
@@ -110,6 +118,38 @@ private:
     FocusRect rect{};
   };
 
+  // What the most recent directional movement collected. Only filled while the
+  // debug channel is enabled.
+  struct MoveTrace {
+    bool valid = false;
+    std::size_t count = 0;
+    int previous = -1;
+    FocusRect previous_rect{};
+    GtkWidget* chosen = nullptr;
+    FocusRect chosen_rect{};
+  };
+
+  // Captures one action's before and after state and emits the single log line
+  // on destruction, so the handler's early returns stay untouched.
+  struct ActionTrace {
+    ActionTrace(GamepadNavigation& navigation, ControllerAction action);
+    ~ActionTrace();
+    ActionTrace(const ActionTrace&) = delete;
+    ActionTrace& operator=(const ActionTrace&) = delete;
+
+    GamepadNavigation& navigation;
+    ControllerAction action = ControllerAction::Count;
+    bool active = false;
+    InputMode mode = InputMode::Pointer;
+    NavigationScope scope = NavigationScope::None;
+    NavigationScope target = NavigationScope::None;
+    std::string before;
+    std::string popover;
+    std::string modal;
+    std::string grid_game;
+    unsigned int grid_column = 0;
+  };
+
   void apply_input_mode(InputMode mode);
   void set_focus_control(GtkWidget* widget);
   void refresh_focus_control();
@@ -157,6 +197,11 @@ private:
 
   [[nodiscard]] std::vector<ControlGeometry> collect(GtkWidget* scope) const;
   [[nodiscard]] FocusRect bounds(GtkWidget* widget, GtkWidget* relative_to) const;
+
+  void log_scope(const char* name, Gtk::Widget* widget, bool replaced) const;
+  void trace_candidates(const std::vector<ControlGeometry>& controls,
+                        GtkWidget* previous, GtkWidget* chosen);
+  void trace_action(const ActionTrace& trace) const;
   [[nodiscard]] GtkWidget* active_surface() const;
   [[nodiscard]] GtkWidget* open_popover(GtkWidget* surface) const;
   [[nodiscard]] GtkWindow* active_modal() const;
@@ -171,6 +216,8 @@ private:
   Gtk::Widget& m_root;
   LibraryView& m_library;
   DetailsView& m_details;
+  NavigationDebugLog m_debug;
+  MoveTrace m_move_trace;
 
   NavigationScope m_scope = NavigationScope::None;
   Gtk::Widget* m_header_scope = nullptr;

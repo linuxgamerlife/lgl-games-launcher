@@ -31,6 +31,10 @@ versioning once implementation starts.
 - Ctrl+D opens Preferences and Ctrl+W closes it, with Escape still dismissing either dialog.
 - A one-line SDL gamepad startup summary and a non-blocking notice when no controller opens or
   every detected controller fails to open.
+- Opt-in controller navigation diagnostics: `LGL_CONTROLLER_DEBUG=1` logs the registered scopes
+  and one compact `[lgl-nav]` line per action (scope, focused control, popup or modal,
+  candidates, outcome and resulting focus), with `LGL_CONTROLLER_LOG` for file output. Off by
+  default, so it never changes navigation and writes nothing unless requested.
 
 ### Fixed
 

@@ -102,11 +102,15 @@ double horizontal_distance(const FocusRect& rect, double x) {
 
 GamepadNavigation::GamepadNavigation(Gtk::Widget& root, LibraryView& library,
                                      DetailsView& details)
-    : m_root(root), m_library(library), m_details(details) {
+    : m_root(root),
+      m_library(library),
+      m_details(details),
+      m_debug(navigation_debug_config_from_environment()) {
   g_weak_ref_init(&m_popup_surface, nullptr);
   g_weak_ref_init(&m_popup_opener, nullptr);
   g_weak_ref_init(&m_modal_window, nullptr);
   g_weak_ref_init(&m_focus_control_ref, nullptr);
+  log_scope("grid", &m_library.grid_widget(), false);
 }
 
 GamepadNavigation::~GamepadNavigation() {
@@ -117,15 +121,21 @@ GamepadNavigation::~GamepadNavigation() {
 }
 
 void GamepadNavigation::set_header_scope(Gtk::Widget& header) {
+  const bool replaced = m_header_scope != nullptr && m_header_scope != &header;
   m_header_scope = &header;
+  log_scope("header", m_header_scope, replaced);
 }
 
 void GamepadNavigation::set_filters_scope(Gtk::Widget& filters) {
+  const bool replaced = m_filters_scope != nullptr && m_filters_scope != &filters;
   m_filters_scope = &filters;
+  log_scope("filters", m_filters_scope, replaced);
 }
 
 void GamepadNavigation::set_details_scope(Gtk::Widget& details) {
+  const bool replaced = m_details_scope != nullptr && m_details_scope != &details;
   m_details_scope = &details;
+  log_scope("details", m_details_scope, replaced);
 }
 
 NavigationScope GamepadNavigation::scope() const {
@@ -145,6 +155,7 @@ void GamepadNavigation::handle(ControllerAction action) {
   // A stale focus pointer from a rebuilt Details page must be resolved before
   // any handler dereferences it.
   refresh_focus_control();
+  ActionTrace trace(*this, action);
   if (m_input_mode != InputMode::Controller) {
     apply_input_mode(InputMode::Controller);
     sync_transient_scopes();
@@ -153,6 +164,9 @@ void GamepadNavigation::handle(ControllerAction action) {
     sync_transient_scopes();
   }
   ensure_page_focus();
+  if (trace.active) {
+    trace.target = scope();
+  }
 
   const NavigationScope active = scope();
   if (active == NavigationScope::Popup) {
@@ -1082,10 +1096,122 @@ FocusRect GamepadNavigation::bounds(GtkWidget* widget,
   return {rect.origin.x, rect.origin.y, rect.size.width, rect.size.height};
 }
 
+// ---------------------------------------------------------------------------
+// Opt-in controller navigation diagnostics
+
+GamepadNavigation::ActionTrace::ActionTrace(GamepadNavigation& navigation,
+                                            ControllerAction action)
+    : navigation(navigation), action(action) {
+  if (!navigation.m_debug.enabled()) {
+    return;
+  }
+  active = true;
+  mode = navigation.m_input_mode;
+  scope = navigation.m_scope;
+  before = describe_widget(navigation.m_focus_control);
+  popover = describe_widget(navigation.popup_widget());
+  GtkWindow* modal_window = navigation.modal_widget();
+  modal = describe_widget(modal_window != nullptr ? GTK_WIDGET(modal_window)
+                                                  : nullptr);
+  grid_game = navigation.m_grid_game_id;
+  grid_column = navigation.m_grid_column;
+  navigation.m_move_trace = {};
+}
+
+GamepadNavigation::ActionTrace::~ActionTrace() {
+  if (active) {
+    navigation.trace_action(*this);
+  }
+}
+
+void GamepadNavigation::log_scope(const char* name, Gtk::Widget* widget,
+                                  bool replaced) const {
+  if (!m_debug.enabled()) {
+    return;
+  }
+  m_debug.write(std::string("scope=") + name +
+                (replaced ? " replaced" : " registered") + " root=" +
+                describe_widget(widget != nullptr ? widget->gobj() : nullptr));
+}
+
+void GamepadNavigation::trace_candidates(
+    const std::vector<ControlGeometry>& controls, GtkWidget* previous,
+    GtkWidget* chosen) {
+  if (!m_debug.enabled()) {
+    return;
+  }
+  m_move_trace = {};
+  m_move_trace.valid = true;
+  m_move_trace.count = controls.size();
+  m_move_trace.chosen = chosen;
+  for (std::size_t index = 0; index < controls.size(); ++index) {
+    if (previous != nullptr && controls[index].widget == previous) {
+      m_move_trace.previous = static_cast<int>(index);
+      m_move_trace.previous_rect = controls[index].rect;
+      break;
+    }
+  }
+  for (const ControlGeometry& control : controls) {
+    if (chosen != nullptr && control.widget == chosen) {
+      m_move_trace.chosen_rect = control.rect;
+      break;
+    }
+  }
+}
+
+void GamepadNavigation::trace_action(const ActionTrace& trace) const {
+  std::string line = "action=";
+  line += action_name(trace.action);
+  line += " mode=";
+  line += input_mode_name(trace.mode);
+  line += " scope=";
+  line += scope_name(trace.scope);
+  line += " target=";
+  line += scope_name(trace.target);
+  line += " before=";
+  line += trace.before;
+  line += " popover=";
+  line += trace.popover;
+  line += " modal=";
+  line += trace.modal;
+  line += " candidates=";
+  if (m_move_trace.valid) {
+    line += std::to_string(m_move_trace.count);
+    line += " focus=";
+    line += std::to_string(m_move_trace.previous);
+    line += describe_rect(m_move_trace.previous_rect.x, m_move_trace.previous_rect.y,
+                          m_move_trace.previous_rect.width,
+                          m_move_trace.previous_rect.height);
+    line += " chosen=";
+    if (m_move_trace.chosen != nullptr) {
+      line += describe_widget(m_move_trace.chosen);
+      line += describe_rect(m_move_trace.chosen_rect.x, m_move_trace.chosen_rect.y,
+                            m_move_trace.chosen_rect.width,
+                            m_move_trace.chosen_rect.height);
+    } else {
+      line += "none";
+    }
+  } else {
+    line += "none";
+  }
+  line += " result=";
+  line += nav_result_name(m_last_outcome.result);
+  line += " transition=";
+  line += nav_transition_name(m_last_outcome.transition);
+  line += " after=";
+  line += describe_widget(focused_control());
+  line += " selection=";
+  line += m_grid_game_id != trace.grid_game || m_grid_column != trace.grid_column
+              ? "changed"
+              : "same";
+  m_debug.write(line);
+}
+
 bool GamepadNavigation::move_within(GtkWidget* scope,
                                     ControllerAction direction) {
   const std::vector<ControlGeometry> controls = collect(scope);
   if (controls.empty()) {
+    trace_candidates(controls, m_focus_control, nullptr);
     return false;
   }
 
@@ -1141,6 +1267,7 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
     }
   }
   if (current_row < 0) {
+    trace_candidates(controls, focused, controls.front().widget);
     set_focus_control(controls.front().widget);
     gtk_widget_grab_focus(m_focus_control);
     return true;
@@ -1151,15 +1278,20 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
     const int next = current_item + (direction == ControllerAction::Right ? 1 : -1);
     if (next < 0 || next >= static_cast<int>(row.items.size())) {
       // The edge of a row is a boundary, not consumed input.
+      trace_candidates(controls, focused, nullptr);
       return false;
     }
-    set_focus_control(controls[row.items[static_cast<std::size_t>(next)]].widget);
+    GtkWidget* next_widget =
+        controls[row.items[static_cast<std::size_t>(next)]].widget;
+    trace_candidates(controls, focused, next_widget);
+    set_focus_control(next_widget);
     gtk_widget_grab_focus(m_focus_control);
     return true;
   }
 
   const int next_row = current_row + (direction == ControllerAction::Down ? 1 : -1);
   if (next_row < 0 || next_row >= static_cast<int>(rows.size())) {
+    trace_candidates(controls, focused, nullptr);
     return false;
   }
   const FocusRect& current =
@@ -1177,8 +1309,10 @@ bool GamepadNavigation::move_within(GtkWidget* scope,
     }
   }
   if (best < 0) {
+    trace_candidates(controls, focused, nullptr);
     return false;
   }
+  trace_candidates(controls, focused, controls[static_cast<std::size_t>(best)].widget);
   set_focus_control(controls[static_cast<std::size_t>(best)].widget);
   gtk_widget_grab_focus(m_focus_control);
   return true;
@@ -1197,6 +1331,7 @@ bool GamepadNavigation::focus_first_control(GtkWidget* scope) {
 bool GamepadNavigation::focus_nearest_control(GtkWidget* scope, double x) {
   const std::vector<ControlGeometry> controls = collect(scope);
   if (controls.empty()) {
+    trace_candidates(controls, m_focus_control, nullptr);
     return false;
   }
   const ControlGeometry* best = &controls.front();
@@ -1209,6 +1344,7 @@ bool GamepadNavigation::focus_nearest_control(GtkWidget* scope, double x) {
       best_score = score;
     }
   }
+  trace_candidates(controls, m_focus_control, best->widget);
   set_focus_control(best->widget);
   gtk_widget_grab_focus(m_focus_control);
   return true;

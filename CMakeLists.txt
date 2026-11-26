@@ -78,6 +78,7 @@ add_library(lgl_launcher_ui STATIC
   src/platform/controller.cpp
   src/ui/gamepad_navigation.cpp
   src/ui/gamepad_navigation_gtk.cpp
+  src/ui/navigation_debug.cpp
   src/ui/themewatcher.cpp
   src/ui/window.cpp
   src/ui/cover_cache.cpp
@@ -118,7 +119,8 @@ if(BUILD_TESTING)
   add_executable(test-controller
     tests/test_controller.cpp
     src/platform/controller.cpp
-    src/ui/gamepad_navigation.cpp)
+    src/ui/gamepad_navigation.cpp
+    src/ui/navigation_debug.cpp)
   target_include_directories(test-controller PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(test-controller PRIVATE
     PkgConfig::GLIBMM PkgConfig::GTKMM PkgConfig::SDL3)

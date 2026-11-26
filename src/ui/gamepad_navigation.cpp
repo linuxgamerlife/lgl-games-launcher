@@ -87,4 +87,103 @@ int grid_navigation_target(unsigned int current, unsigned int item_count,
   }
 }
 
+const char* action_name(ControllerAction action) {
+  switch (action) {
+    case ControllerAction::Up:
+      return "up";
+    case ControllerAction::Down:
+      return "down";
+    case ControllerAction::Left:
+      return "left";
+    case ControllerAction::Right:
+      return "right";
+    case ControllerAction::Activate:
+      return "activate";
+    case ControllerAction::Back:
+      return "back";
+    case ControllerAction::Secondary:
+      return "secondary";
+    case ControllerAction::Search:
+      return "search";
+    case ControllerAction::Previous:
+      return "previous";
+    case ControllerAction::Next:
+      return "next";
+    case ControllerAction::PageUp:
+      return "page-up";
+    case ControllerAction::PageDown:
+      return "page-down";
+    case ControllerAction::Filters:
+      return "filters";
+    case ControllerAction::Home:
+      return "home";
+    case ControllerAction::Details:
+      return "details";
+    case ControllerAction::Menu:
+      return "menu";
+    default:
+      return "count";
+  }
+}
+
+const char* scope_name(NavigationScope scope) {
+  switch (scope) {
+    case NavigationScope::None:
+      return "none";
+    case NavigationScope::Header:
+      return "header";
+    case NavigationScope::Filters:
+      return "filters";
+    case NavigationScope::Grid:
+      return "grid";
+    case NavigationScope::Details:
+      return "details";
+    case NavigationScope::Popup:
+      return "popup";
+    case NavigationScope::Modal:
+      return "modal";
+  }
+  return "none";
+}
+
+const char* input_mode_name(InputMode mode) {
+  return mode == InputMode::Controller ? "controller" : "pointer";
+}
+
+const char* nav_result_name(NavResult result) {
+  switch (result) {
+    case NavResult::Unhandled:
+      return "unhandled";
+    case NavResult::Handled:
+      return "handled";
+    case NavResult::Boundary:
+      return "boundary";
+  }
+  return "unhandled";
+}
+
+const char* nav_transition_name(NavTransition transition) {
+  switch (transition) {
+    case NavTransition::None:
+      return "none";
+    case NavTransition::HeaderToGrid:
+      return "header-to-grid";
+    case NavTransition::FiltersToGrid:
+      return "filters-to-grid";
+    case NavTransition::FiltersToHeader:
+      return "filters-to-header";
+    case NavTransition::GridToFilters:
+      return "grid-to-filters";
+    case NavTransition::DetailsToLibrary:
+      return "details-to-library";
+    case NavTransition::ReturnToPrevious:
+      return "return-to-previous";
+    case NavTransition::ClosePopup:
+      return "close-popup";
+    case NavTransition::CloseModal:
+      return "close-modal";
+  }
+  return "none";
+}
+
 } // namespace gameslauncher
