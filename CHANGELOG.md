@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [Unreleased]
+
+### Changed
+
+- New application icon aligned with the other LGL apps: the gold gear, library
+  window and game controller artwork replaces the blue circular badge.
+
 ## [0.4.2-1] - 2026-11-25
 
 ### Changed
