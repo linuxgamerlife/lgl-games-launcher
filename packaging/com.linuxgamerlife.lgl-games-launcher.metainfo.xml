@@ -27,6 +27,12 @@
   <url type="homepage">https://github.com/linuxgamerlife/lgl-games-launcher</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.4.3" date="2026-12-04">
+      <description>
+        <p>Epic Games Launcher 0.128+ installs are discovered from the new install log, so installed Epic games launch again instead of opening the install prompt.</p>
+        <p>New application icon aligned with the other LGL apps.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-11-25">
       <description>
         <p>Controller navigation rebuilt around semantic Header, Filters, Grid, Details, Popup and Modal scopes, with the full X, Y, page, filter, Home and Details action set, reliable SDL event pumping and gamepad diagnostics.</p>

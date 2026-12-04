@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
-## [Unreleased]
+## [0.4.3-1] - 2026-12-04
 
 ### Changed
 
@@ -17,6 +17,8 @@ versioning once implementation starts.
   `com.epicgames.eglv2/installations.jsonl` file, so games installed by the new launcher are
   no longer reported as not installed. Older v1 manifests and `LauncherInstalled.dat` remain
   as fallbacks.
+- Store game discovery now resolves Windows drive paths correctly, fixing install paths for
+  Epic, Ubisoft and EA entries.
 
 ## [0.4.2-1] - 2026-11-25
 

@@ -1137,7 +1137,7 @@ void test_about_close_affordance_and_version() {
   g_assert_true(gtk_window_get_application(GTK_WINDOW(modal)) == application->gobj());
   const char* version = gtk_about_dialog_get_version(GTK_ABOUT_DIALOG(modal));
   g_assert_nonnull(version);
-  g_assert_cmpstr(version, ==, "0.4.2");
+  g_assert_cmpstr(version, ==, "0.4.3");
   GtkWidget* titlebar = gtk_window_get_titlebar(GTK_WINDOW(modal));
   g_assert_nonnull(titlebar);
   g_assert_true(GTK_IS_HEADER_BAR(titlebar));

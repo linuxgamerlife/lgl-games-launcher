@@ -1,5 +1,5 @@
 Name:           lgl-games-launcher
-Version:        0.4.2
+Version:        0.4.3
 Release:        1%{?dist}
 Summary:        Steam and Faugus game library and launcher for Fedora
 
@@ -63,6 +63,11 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/com.linuxgamerli
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 
 %changelog
+* Fri Dec 04 2026 LinuxGamerLife - 0.4.3-1
+- Discover Epic Games Launcher 0.128+ installs from the new com.epicgames.eglv2 installations.jsonl log
+- Fix Windows drive path resolution for store game discovery
+- Replace the application icon with the gold gear artwork
+
 * Wed Nov 25 2026 LinuxGamerLife - 0.4.2-1
 - Redesign controller navigation around explicit Header, Filters, Grid, Details, Popup and Modal scopes with the full action set
 - Pump SDL events before draining the queue and warn once when a gamepad opens without input
