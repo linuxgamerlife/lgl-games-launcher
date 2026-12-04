@@ -11,6 +11,13 @@ versioning once implementation starts.
 - New application icon aligned with the other LGL apps: the gold gear, library
   window and game controller artwork replaces the blue circular badge.
 
+### Fixed
+
+- Epic Games Launcher 0.128+ installs are discovered from the new
+  `com.epicgames.eglv2/installations.jsonl` file, so games installed by the new launcher are
+  no longer reported as not installed. Older v1 manifests and `LauncherInstalled.dat` remain
+  as fallbacks.
+
 ## [0.4.2-1] - 2026-11-25
 
 ### Changed
