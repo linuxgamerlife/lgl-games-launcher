@@ -48,6 +48,7 @@ struct Game {
   int playtime_minutes = 0;
   long long size_on_disk = 0;
   bool installed = false;
+  bool steam_hidden = false;  // Hidden in the Steam client; flags.hidden is ours.
   bool flatpak = false;
   bool launcher = false;          // Faugus entry that is a store client.
   std::string executable;         // Store game executable.

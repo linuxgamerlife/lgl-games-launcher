@@ -1,5 +1,6 @@
 #include "core/steam.h"
 
+#include "core/steam_appinfo.h"
 #include "core/valve_key_values.h"
 
 #include <glib.h>
@@ -321,32 +322,35 @@ std::string steam_id_for_root(const std::string& root) {
   return first;
 }
 
+// userdata/<account>/config for the active user, or empty when there is none.
+fs::path user_config_dir(const std::string& root, const std::string& steam_id) {
+  std::error_code ec;
+  const fs::path userdata = fs::path(root) / "userdata";
+  // loginusers.vdf exposes SteamID64, while userdata uses the account id.
+  if (!steam_id.empty() && fs::is_directory(userdata / steam_id, ec)) {
+    return userdata / steam_id / "config";
+  }
+  for (fs::directory_iterator it(userdata, fs::directory_options::skip_permission_denied, ec), end;
+       it != end && !ec; it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    if (it->is_directory(ec) && !name.empty() &&
+        std::all_of(name.begin(), name.end(), [](unsigned char ch) {
+          return std::isdigit(ch) != 0;
+        })) {
+      return it->path() / "config";
+    }
+  }
+  return {};
+}
+
 std::set<std::string> owned_app_ids(const std::string& root, const std::string& steam_id) {
   std::set<std::string> result;
   std::error_code ec;
-  std::string user = steam_id;
-  const fs::path userdata = fs::path(root) / "userdata";
-  if (!user.empty() && !fs::is_directory(userdata / user, ec)) {
-    // loginusers.vdf exposes SteamID64, while userdata uses the account id.
-    user.clear();
-  }
-  if (user.empty() && fs::is_directory(userdata, ec)) {
-    for (fs::directory_iterator it(userdata, fs::directory_options::skip_permission_denied, ec), end;
-         it != end && !ec; it.increment(ec)) {
-      const std::string name = it->path().filename().string();
-      if (it->is_directory(ec) && !name.empty() &&
-          std::all_of(name.begin(), name.end(), [](unsigned char ch) {
-            return std::isdigit(ch) != 0;
-          })) {
-        user = name;
-        break;
-      }
-    }
-  }
-  if (user.empty()) {
+  const fs::path config = user_config_dir(root, steam_id);
+  if (config.empty()) {
     return result;
   }
-  const fs::path cache = userdata / user / "config" / "librarycache";
+  const fs::path cache = config / "librarycache";
   if (!fs::is_directory(cache, ec)) {
     return result;
   }
@@ -393,30 +397,12 @@ void collect_local_app_ids(const vdf::Node& node, std::set<std::string>* ids) {
 
 std::set<std::string> local_app_ids(const std::string& root, const std::string& steam_id) {
   std::set<std::string> result;
-  std::error_code ec;
-  std::string user = steam_id;
-  const fs::path userdata = fs::path(root) / "userdata";
-  if (!user.empty() && !fs::is_directory(userdata / user, ec)) {
-    user.clear();
-  }
-  if (user.empty() && fs::is_directory(userdata, ec)) {
-    for (fs::directory_iterator it(userdata, fs::directory_options::skip_permission_denied, ec), end;
-         it != end && !ec; it.increment(ec)) {
-      const std::string name = it->path().filename().string();
-      if (it->is_directory(ec) && !name.empty() &&
-          std::all_of(name.begin(), name.end(), [](unsigned char ch) {
-            return std::isdigit(ch) != 0;
-          })) {
-        user = name;
-        break;
-      }
-    }
-  }
-  if (user.empty()) {
+  const fs::path config = user_config_dir(root, steam_id);
+  if (config.empty()) {
     return result;
   }
   std::string error;
-  const auto contents = read_file(userdata / user / "config" / "localconfig.vdf", &error,
+  const auto contents = read_file(config / "localconfig.vdf", &error,
                                   64 * 1024 * 1024);
   if (!contents) {
     return result;
@@ -631,7 +617,12 @@ SteamScanResult SteamScanner::scan() {
     const std::set<std::string> local = local_app_ids(root, result.steam_id);
     owned.insert(local.begin(), local.end());
     if (!owned.empty()) {
-      const std::map<std::string, std::string> names = appinfo_names(root, owned);
+      // Newer clients split the app cache into shards and drop appinfo.vdf.
+      std::map<std::string, std::string> names =
+          sharded_appinfo_names((fs::path(root) / "appcache" / "appinfo").string(), owned);
+      if (names.empty()) {
+        names = appinfo_names(root, owned);
+      }
       for (const std::string& app_id : owned) {
         if (seen_apps.find(app_id) != seen_apps.end()) {
           continue;
@@ -657,6 +648,13 @@ SteamScanResult SteamScanner::scan() {
         }
       }
     }
+  }
+  std::set<std::string> hidden;
+  for (const std::string& root : result.roots) {
+    hidden.merge(steam_hidden_ids(user_config_dir(root, result.steam_id).string()));
+  }
+  for (SteamGame& game : result.games) {
+    game.hidden = hidden.contains(game.app_id);
   }
   std::sort(result.games.begin(), result.games.end(), [](const SteamGame& first, const SteamGame& second) {
     std::string a = first.name;

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic
 versioning once implementation starts.
 
+## [Unreleased]
+
+### Fixed
+
+- Owned but uninstalled Steam games are listed again. Newer Steam clients replaced
+  `appcache/appinfo.vdf` with split files under `appcache/appinfo/`, which are now read.
+  The single file remains as a fallback.
+- Games hidden in Steam no longer appear unless Show hidden is on.
+
 ## [0.4.3-1] - 2026-12-04
 
 ### Changed

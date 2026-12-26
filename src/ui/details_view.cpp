@@ -362,9 +362,12 @@ void DetailsView::set_game(const Game& game) {
   const bool is_store = game.kind == GameKind::Store;
   m_source.set_text(m_is_steam ? "STEAM" : (is_store ? source : "FAUGUS · " + source));
   if (m_is_steam) {
-    m_installed.set_text(game.installed
-                             ? "Installed locally through Steam."
-                             : "Not installed. Play opens Steam's install prompt.");
+    std::string state = game.installed ? "Installed locally through Steam."
+                                       : "Not installed. Play opens Steam's install prompt.";
+    if (game.steam_hidden) {
+      state += " Hidden in Steam.";
+    }
+    m_installed.set_text(state);
   } else if (is_store) {
     m_installed.set_text(
         game.installed

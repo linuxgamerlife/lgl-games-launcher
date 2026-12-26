@@ -55,6 +55,7 @@ add_library(lgl_launcher_core STATIC
   src/core/settings.cpp
   src/core/valve_key_values.cpp
   src/core/steam.cpp
+  src/core/steam_appinfo.cpp
   src/core/faugus.cpp
   src/core/store.cpp
   src/core/library.cpp
@@ -115,6 +116,10 @@ if(BUILD_TESTING)
   add_executable(test-autostart tests/test_autostart.cpp)
   target_link_libraries(test-autostart PRIVATE lgl_launcher_core)
   add_test(NAME autostart COMMAND test-autostart)
+
+  add_executable(test-steam-library tests/test_steam_library.cpp)
+  target_link_libraries(test-steam-library PRIVATE lgl_launcher_core)
+  add_test(NAME steam-library COMMAND test-steam-library)
 
   add_executable(test-controller
     tests/test_controller.cpp

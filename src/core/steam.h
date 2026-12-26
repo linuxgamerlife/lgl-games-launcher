@@ -19,6 +19,7 @@ struct SteamGame {
   int playtime_minutes = 0;
   long long size_on_disk = 0;
   bool installed = false;
+  bool hidden = false;  // Hidden in the Steam client.
 };
 
 struct SteamScanResult {

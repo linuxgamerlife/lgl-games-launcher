@@ -73,6 +73,7 @@ std::vector<Game> load_games(const SteamScanResult& scan, const FaugusScanResult
     game.playtime_minutes = steam.playtime_minutes;
     game.size_on_disk = steam.size_on_disk;
     game.installed = steam.installed;
+    game.steam_hidden = steam.hidden;
     game.flatpak =
         steam.library_path.find("/com.valvesoftware.Steam/") != std::string::npos;
     game.flags = flags.get(game.app_id);
@@ -127,7 +128,7 @@ std::vector<Game> filter_games(const std::vector<Game>& games, const LibraryFilt
   std::vector<Game> result;
   result.reserve(games.size());
   for (const Game& game : games) {
-    if (game.flags.hidden && !filter.show_hidden) {
+    if ((game.flags.hidden || game.steam_hidden) && !filter.show_hidden) {
       continue;
     }
     if (!source_matches(game, filter.source)) {
